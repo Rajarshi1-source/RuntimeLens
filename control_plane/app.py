@@ -278,7 +278,7 @@ def agent_permit(request: Request, body: PermitRequest, who: Workload):
 @app.post("/v1/agent/evidence", status_code=201)
 def agent_evidence(request: Request, body: Evidence, who: Workload):
     if len(json.dumps(body.values)) > 8192 or not all(
-            re.fullmatch("withheld|hash|length", k) for v in body.values.values() if isinstance(v, dict) for k in v):
+            re.fullmatch("withheld|hash|length|decimal", k) for v in body.values.values() if isinstance(v, dict) for k in v):
         raise HTTPException(422, "invalid evidence")
     if not request.app.state.store.add_evidence(who.tenant, body.model_dump(), RETENTION_S):
         raise HTTPException(409, "permit, state or fields do not match")

@@ -4,6 +4,7 @@ Anyone may propose hypotheses, including a coding agent. Only this deterministic
 piece of evidence supports, and it is allowed to answer "I cannot tell".
 """
 import ast
+import decimal
 import itertools
 import operator
 
@@ -58,6 +59,8 @@ def evaluate(node, values: dict):
         return node.value
     if isinstance(node, (ast.Name, ast.Attribute)):
         value = values.get(_path(node), UNKNOWN)
+        if isinstance(value, dict) and "decimal" in value:
+            return decimal.Decimal(value["decimal"])
         return UNKNOWN if isinstance(value, dict) and "hash" not in value else value
     if isinstance(node, ast.BoolOp):
         results = [evaluate(v, values) for v in node.values]
@@ -70,11 +73,15 @@ def evaluate(node, values: dict):
     if a is UNKNOWN or b is UNKNOWN:
         return UNKNOWN
     hashed = isinstance(a, dict) or isinstance(b, dict)
+    numeric = all(type(x) in (int, float, decimal.Decimal) for x in (a, b))
+    if numeric and decimal.Decimal in (type(a), type(b)):      # 0.1 the float means 0.1 the amount
+        a, b = (decimal.Decimal(repr(x)) if type(x) is float else x for x in (a, b))
     if isinstance(node, ast.BinOp):
-        numeric = all(type(x) in (int, float) for x in (a, b))
         return MATH[type(node.op)](a, b) if numeric else UNKNOWN
     if hashed and (type(node.ops[0]) not in (ast.Eq, ast.NotEq) or type(a) is not type(b)):
         return UNKNOWN                                 # hashes support equality between hashes only
+    if type(node.ops[0]) not in (ast.Eq, ast.NotEq) and not numeric:
+        return UNKNOWN                                 # "500" < "90" as text: never order non-numbers
     try:
         return OPS[type(node.ops[0])](a, b)
     except TypeError:

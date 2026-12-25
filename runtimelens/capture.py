@@ -64,8 +64,17 @@ def minimise(value, action: str, key: bytes):
     if value is _MISSING:
         return {"withheld": "not_present"}
     kind = type(value)
-    if kind is decimal.Decimal:
-        value, kind = str(value), str
+    if kind is decimal.Decimal:                        # marked, so the judge compares numbers, not text
+        if not value.is_finite():
+            return {"withheld": "not_finite"}
+        text = str(value)
+        if action == "hash":
+            text = format(value.normalize(), "f")      # 5.0 and 5.00 are the same amount
+        if len(text) > MAX_TEXT:
+            return {"withheld": "too_long"}
+        if action == "raw":
+            return {"withheld": "secret_pattern"} if looks_secret(text) else {"decimal": text}
+        value, kind = text, str
     if value is not None and kind not in (int, float, bool, str):
         return {"withheld": "unsupported_type"}
     if kind is int and value.bit_length() > 63:

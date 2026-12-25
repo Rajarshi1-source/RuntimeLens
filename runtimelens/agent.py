@@ -19,6 +19,8 @@ from .engine import Engine
 from .policy import Policy
 from .spec import verify_approval
 
+MAX_STATES = 200                                       # per sync; the rest follow on the next one
+
 
 class Agent(threading.Thread):
     def __init__(self, policy: Policy, url: str, token: str, interval_s=1.0, gate=True):
@@ -29,6 +31,7 @@ class Agent(threading.Thread):
         self.engine = Engine(policy, on_capture=self._offer, gate=gate)
         self.refused: dict[str, str] = {}
         self.waiting: dict[str, str] = {}              # verified, but cannot be armed yet
+        self.reported: dict[str, str] = {}             # states the control plane has already stored
         self.stopping = threading.Event()
         self.armed = threading.Event()
         self.last_ok = time.monotonic()
@@ -96,12 +99,16 @@ class Agent(threading.Thread):
     def _sync(self):
         engine = self.engine
         states = {p: "armed" for p in engine.probes} | engine.closed | self.refused | self.waiting
+        # Send changes only. closed and refused grow for the life of the process, and the API caps a
+        # sync at 500 states, so resending them all would eventually fail every poll.
+        news = dict([(p, s) for p, s in states.items() if self.reported.get(p) != s][:MAX_STATES])
         status, body = self._call("/v1/agent/sync", {
             "boot_id": self.boot_id, "service": self.policy.service, "release": self.policy.release,
             "python": sys.version.split()[0], "targets": engine.describe_targets(),
-            "states": states, "counters": dict(engine.counts)})
+            "states": news, "counters": dict(engine.counts)})
         if status != 200:
             raise ConnectionError(status)
+        self.reported.update(news)
         wanted = {item["spec"]["probe_id"]: item for item in body["probes"]}
         for probe_id in list(engine.probes):
             if probe_id not in wanted:

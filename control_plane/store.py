@@ -55,17 +55,26 @@ class Store:
         conn.execute("UPDATE audit_head SET seq=%s, hash=%s WHERE tenant_id=%s", (seq, digest, tenant))
 
     def verify_audit(self, tenant) -> dict:
-        previous, expected = GENESIS, 0
+        """Recompute the chain. One statement, so rows and head come from the same snapshot and an
+        append during verification cannot look like tampering."""
+        previous, expected, head = GENESIS, 0, None
         with self.tx(tenant) as conn:
-            head = conn.execute("SELECT seq, hash FROM audit_head WHERE tenant_id=%s", (tenant,)).fetchone()
-            for row in conn.execute("SELECT * FROM audit WHERE tenant_id=%s ORDER BY seq", (tenant,)):
+            for row in conn.execute(
+                    """SELECT a.seq, a.canon, a.prev_hash, a.hash, h.seq AS head_seq, h.hash AS head_hash
+                       FROM (SELECT * FROM audit WHERE tenant_id=%s) a
+                       FULL JOIN (SELECT * FROM audit_head WHERE tenant_id=%s) h USING (tenant_id)
+                       ORDER BY a.seq""", (tenant, tenant)):
+                head = (row["head_seq"], row["head_hash"])
+                if row["seq"] is None:                 # a head with no entries
+                    break
                 expected += 1
                 digest = hashlib.sha256((previous + row["canon"]).encode()).hexdigest()
                 if row["seq"] != expected or row["prev_hash"] != previous or row["hash"] != digest:
                     return {"intact": False, "first_bad_seq": expected}
                 previous = row["hash"]
-        intact = head is None or (head["seq"], head["hash"]) == (expected, previous)
-        return {"intact": intact, "entries": expected, "head": previous}
+        if head is not None and head != (expected, previous):      # tail cut off, or head removed
+            return {"intact": False, "first_bad_seq": expected + 1}
+        return {"intact": True, "entries": expected, "head": previous}
 
     # -- operators -------------------------------------------------------------------------------
     def create(self, tenant, spec, digest):

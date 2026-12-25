@@ -46,7 +46,7 @@ def test_never_runs_application_code():
 def test_reads_plain_data():
     assert snap(Slotted(5), path="x.total") == 5
     assert snap({"a": {"b": "ok"}}, path="x.a.b") == "ok"
-    assert snap(decimal.Decimal("1.50")) == "1.50"
+    assert snap(decimal.Decimal("1.50")) == {"decimal": "1.50"}
     assert snap(None) is None and snap(True) is True
 
 
