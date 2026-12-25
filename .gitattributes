@@ -1,0 +1,39 @@
+# Automatically detect text files
+* text=auto
+
+# Documentation
+*.md text eol=lf
+*.txt text eol=lf
+
+# Python
+*.py text eol=lf
+
+# JavaScript and TypeScript
+*.js text eol=lf
+*.jsx text eol=lf
+*.ts text eol=lf
+*.tsx text eol=lf
+
+# Configuration
+*.json text eol=lf
+*.yaml text eol=lf
+*.yml text eol=lf
+*.toml text eol=lf
+
+# Docker and Linux
+Dockerfile text eol=lf
+Makefile text eol=lf
+*.sh text eol=lf
+
+# Windows
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binary files
+*.pdf binary
+*.zip binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
