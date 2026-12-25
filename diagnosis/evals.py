@@ -64,8 +64,12 @@ def run(seed=7, per_family=40) -> dict:
             "exposure": chosen["exposure"], "capture_everything_exposure": chosen["capture_everything_exposure"], **score}
 
 
+def passes(report: dict) -> bool:
+    result = report["planner"]
+    return result["wrong_cause"] == 0 and result["correct"] / report["cases"] >= 0.95
+
+
 if __name__ == "__main__":
     report = run()
     print(json.dumps(report, indent=2))
-    result = report["planner"]
-    sys.exit(0 if result["wrong_cause"] == 0 and result["correct"] / report["cases"] >= 0.95 else 1)
+    sys.exit(0 if passes(report) else 1)
