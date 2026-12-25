@@ -20,6 +20,7 @@ from .policy import Policy
 from .spec import verify_approval
 
 MAX_STATES = 200                                       # per sync; the rest follow on the next one
+TIMEOUT_S = 2
 
 
 class Agent(threading.Thread):
@@ -35,6 +36,7 @@ class Agent(threading.Thread):
         self.stopping = threading.Event()
         self.armed = threading.Event()
         self.last_ok = time.monotonic()
+        self.next_sync = 0.0
         self.failures = 0
         self.kill_file = os.getenv("RL_KILL_FILE", "/tmp/runtimelens.kill")
 
@@ -49,7 +51,7 @@ class Agent(threading.Thread):
         request = urllib.request.Request(self.url + path, json.dumps(body).encode(), method="POST", headers={
             "Authorization": "Bearer " + self.token, "Content-Type": "application/json"})
         try:
-            with urllib.request.urlopen(request, timeout=2) as response:
+            with urllib.request.urlopen(request, timeout=TIMEOUT_S) as response:
                 return response.status, json.loads(response.read() or b"{}")
         except urllib.error.HTTPError as error:
             error.read()
@@ -75,22 +77,29 @@ class Agent(threading.Thread):
     def run(self):
         self.engine.start()
         threading.Thread(target=self._watch, name="runtimelens-watchdog", daemon=True).start()
-        next_sync = 0.0
         while not self.stopping.is_set():
-            if time.monotonic() >= next_sync:
-                try:
-                    if not os.path.exists(self.kill_file):
-                        self._sync()
-                    self.last_ok, self.failures = time.monotonic(), 0
-                except Exception:
-                    self.failures += 1
-                backoff = min(self.interval_s * 2 ** min(self.failures, 4), self.policy.lease_s / 2)
-                next_sync = time.monotonic() + backoff * random.uniform(0.8, 1.2)
+            self._sync_if_due()
             try:
-                event = self.escrow.get(timeout=max(0.02, next_sync - time.monotonic()))
+                event = self.escrow.get(timeout=max(0.02, self.next_sync - time.monotonic()))
             except queue.Empty:
                 continue
             self._commit(event)
+
+    def _sync_if_due(self):
+        if time.monotonic() < self.next_sync:
+            return
+        try:
+            if not os.path.exists(self.kill_file):
+                self._sync()
+            self.last_ok, self.failures = time.monotonic(), 0
+        except Exception:
+            self.failures += 1
+        delay = min(self.interval_s * 2 ** min(self.failures, 4), self.policy.lease_s / 2)
+        # Half the lease, plus jitter, can overshoot what is left of it. Leave time for one more try.
+        left = (self.last_ok + self.policy.lease_s - TIMEOUT_S - time.monotonic()) / 1.2
+        if left > self.interval_s:
+            delay = min(delay, left)
+        self.next_sync = time.monotonic() + delay * random.uniform(0.8, 1.2)
 
     def _disarm_all(self, why):
         for probe_id in list(self.engine.probes):
@@ -157,6 +166,7 @@ class Agent(threading.Thread):
                 pass
             if self.stopping.wait(0.2 * 2 ** attempt * random.uniform(0.5, 1.5)):
                 break
+            self._sync_if_due()                        # three slow attempts could outlast the lease
         self.engine.counts["escrow_destroyed"] += 1
 
     def stop(self):

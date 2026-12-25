@@ -53,18 +53,27 @@ async def housekeeping(app):
 def tidy(store: Store, guard: SloGuard):
     guard = guard.for_one_pass()                       # ask Prometheus once per service and window
     for tenant in store.tenants():
-        result = store.housekeep(tenant)               # idempotent, so replicas may overlap
-        for probe in result["active"]:
-            if guard.regressed(probe["service"], probe["baseline"]):
-                with suppress(Conflict):
-                    store.revoke(tenant, probe["id"], "slo-guard", "error_ratio_regressed")
-                    DECISIONS.labels("slo_revoke").inc()
-        for name, value in store.gauges(tenant).items():
-            FLEET.labels(tenant, name).set(value)
-        head = result["audit_head"]
-        if head and ANCHORED.get(tenant) != head["hash"]:   # anchor the chain outside the database
-            ANCHORED[tenant] = head["hash"]
-            log.info("audit_anchor tenant=%s seq=%s hash=%s", tenant, head["seq"], head["hash"])
+        try:
+            tidy_tenant(store, guard, tenant)
+        except PoolTimeout:                            # no database: the other tenants would wait in vain
+            raise
+        except Exception as error:                     # one tenant's lock or bad row must not stop the rest
+            log.warning("housekeeping failed: tenant=%s %s", tenant, type(error).__name__)
+
+
+def tidy_tenant(store: Store, guard: SloGuard, tenant: str):
+    result = store.housekeep(tenant)                   # idempotent, so replicas may overlap
+    for probe in result["active"]:
+        if guard.regressed(probe["service"], probe["baseline"]):
+            with suppress(Conflict):
+                store.revoke(tenant, probe["id"], "slo-guard", "error_ratio_regressed")
+                DECISIONS.labels("slo_revoke").inc()
+    for name, value in store.gauges(tenant).items():
+        FLEET.labels(tenant, name).set(value)
+    head = result["audit_head"]
+    if head and ANCHORED.get(tenant) != head["hash"]:  # anchor the chain outside the database
+        ANCHORED[tenant] = head["hash"]
+        log.info("audit_anchor tenant=%s seq=%s hash=%s", tenant, head["seq"], head["hash"])
 
 
 @asynccontextmanager
@@ -83,7 +92,7 @@ async def lifespan(app):
     app.state.store.close()
 
 
-app = FastAPI(title="RuntimeLens control plane", version="0.2.3", lifespan=lifespan)
+app = FastAPI(title="RuntimeLens control plane", version="0.2.4", lifespan=lifespan)
 
 
 @app.middleware("http")
