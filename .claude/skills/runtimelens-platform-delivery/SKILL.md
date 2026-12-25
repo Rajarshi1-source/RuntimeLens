@@ -5,7 +5,7 @@ description: Package, deploy and release RuntimeLens with Docker, Compose, kind,
 
 # RuntimeLens platform and delivery
 
-**Be clear about status.** The Docker, Compose, Kubernetes and CI files are *written and statically checked but have never run*. Expect the first real run to find something. Until CI is green, do not claim Kubernetes or Docker experience from this project. Source of truth: the files themselves, plan sections 17, 18 and 20.
+**Be clear about status.** Docker, Compose, kind and CI have run since 25 December 2026; `docs/EVIDENCE.md` has the details. The `release-replay` job and the EC2 switch are still *written, never run*. Source of truth: the files themselves, plan sections 17, 18 and 20.
 
 Read `references/release-and-versions.md` for the version matrix, upgrade rules, release steps, first-run troubleshooting and the restore procedure.
 
@@ -15,9 +15,12 @@ Read `references/release-and-versions.md` for the version matrix, upgrade rules,
 | --- | --- |
 | `Dockerfile` | One non-root image, two commands: control plane and demo app |
 | `docker-compose.yml` | PostgreSQL, control plane, two workers. `observe` adds Prometheus, Grafana, Loki, Tempo, Collector |
-| `deploy/k8s/` | Kustomize base. `deploy/kind-up.sh` creates the cluster and secrets |
+| `deploy/k8s/`, `deploy/k8s-observe/` | Kustomize base, and the overlay that adds Prometheus. `deploy/kind-up.sh` creates the cluster and secrets, and deploys the overlay |
+| `deploy/kind-check.sh` | Only what a cluster can show: all pods scraped, network policies enforced |
+| `requirements.txt`, `requirements-dev.txt` | The image, and everything else. A new import in `runtimelens`, `control_plane` or `demo` belongs in the first |
+| `tests/telemetry.sh` | The tests that need real Prometheus, Loki and Tempo. A skip fails the run |
 | `tests/smoke.sh` | The demo as a check. Compose and kind both run it |
-| `.github/workflows/ci.yml` | `test` → `compose` and `kind` → manual `release-replay` |
+| `.github/workflows/ci.yml` | `test` → `compose` and `kind`, `telemetry` beside them → manual `release-replay` |
 
 One smoke script everywhere is deliberate. If you find yourself writing a Kubernetes-only check, ask what the smoke test is missing.
 
@@ -43,7 +46,7 @@ On Windows use WSL2, keep the repository on the Linux filesystem, and run Docker
 | --- | --- |
 | Liveness `/healthz`, readiness `/readyz` | Only readiness needs the database. Swap them and a database outage becomes a restart loop |
 | 2 replicas, `maxUnavailable: 0`, disruption budget 1 | Availability, not load. One core serves about 400 polls/s |
-| `RL_RELEASE` per rollout | Workers refuse approvals for another release. CI should set the image digest |
+| `RL_RELEASE` per rollout | Workers refuse approvals for another release. `kind-up.sh` uses the image id, because a locally loaded image has no registry digest |
 | No service account token | Nothing here calls the Kubernetes API |
 | Read-only root, all capabilities dropped | Also blocks attach in many clusters, which is a good default |
 | `/tmp` as `emptyDir` | The kill file lives there |

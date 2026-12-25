@@ -17,7 +17,7 @@ This plan implements [`RuntimeLens_Implementation_Plan_REV2.md`](RuntimeLens_Imp
 - **The repository contains no source code.** Every line of the MVP is inside zip files, so GitHub shows documents only and CI has never run. Fixing this is Phase 0.
 - **The MVP inside the zips is real and works.** v0.2 with the v0.2.1 fixes passes its suite on CPython 3.12, 3.13 and 3.14 with PostgreSQL 18.7. Docker Compose, which Rev 2 lists as never run, built and passed the demo.
 - **15 further defects were found.** All are reproduced or shown directly in the files. Two are urgent: a large string in a captured local stalls the customer's request, and `export-test` can run captured text as code on the reviewer's laptop.
-- **13 of the 15 are fixed in v0.2.2**, built in Phase 1: see [`docs/FIXES-v0.2.2.md`](docs/FIXES-v0.2.2.md).
+- **All 15 are fixed**: 13 in v0.2.2 ([`docs/FIXES-v0.2.2.md`](docs/FIXES-v0.2.2.md)), D-12 in Phase 0 and D-11 in Phase 2. Phase 2 found and fixed one more, D-16 ([`docs/FIXES-v0.2.3.md`](docs/FIXES-v0.2.3.md)).
 - **Not built yet:** adaptive polling, tenant quotas, model evaluation, real identity, and the metrics that two SLOs need.
 
 **Do these first, in this order:** Phase 0, Phase 1, Phase 2. Together they turn the zips into a public-ready repository with a CI badge. Everything after that can be reordered within the dependencies in [section 6](#6-phase-map).
@@ -112,7 +112,8 @@ P0 breaks one of Rev 2's top two requirements or runs untrusted input. P1 gives 
 | **D-05** | P1 | **The fingerprint misses real code changes**: a changed lambda or generator expression, two swapped constants, a changed set member, or moved lines. A signed line probe can then hook a different line. The release check helps only if `RL_RELEASE` changes, and the manifest hardcodes `v2.4.1` | Four pairs of different functions, equal hashes | Yes |
 | **D-06** | P1 | **The judge can be led to a wrong cause.** `1 == 1` uses no field and always fits, so it is reported as `supported` once the others are refuted. A bare name such as `flag and a != b` treats `0` as true | `supported: always` | Yes |
 | **D-10** | P1 | **Kubernetes checkout has no `RL_SUBJECT_SALT`.** The logged `subject_ref` is then an HMAC with an empty key. It does not match any probe, and anyone can recompute it from a guessed user ID | Manifest and `demo/checkout.py` | Yes |
-| **D-11** | P1 | Kubernetes has no Prometheus and no `RL_PROMETHEUS_URL`, so the SLO guard is silently off there | Manifest | Phase 2 |
+| **D-11** | P1 | Kubernetes has no Prometheus and no `RL_PROMETHEUS_URL`, so the SLO guard is silently off there | Manifest | v0.2.3 |
+| **D-16** | P1 | **The SLO guard is off for any service that had no errors at approval.** The error ratio has no 5xx series to divide, so the baseline is stored as unknown and the probe is never revoked. The API error panel is empty for the same reason | Found in Phase 2 by the first Grafana run. Baseline `None` against a real Prometheus | v0.2.3 |
 | **D-12** | P1 | The root `.gitignore` lacks `.rl/`. One `git add .` after `rl.py init` would commit the reviewer key and tokens | File content | Phase 0 |
 | **D-14** | P1 | A slow Prometheus blocks housekeeping for 4 s per active probe, which delays expiry, purge and audit anchors | 16.0 s for 4 probes | Yes |
 | **D-08** | P2 | One field that raises while being read loses the whole snapshot | `TypeError` from a slot descriptor on a class | Yes |
@@ -124,14 +125,15 @@ P0 breaks one of Rev 2's top two requirements or runs untrusted input. P1 gives 
 
 | Item | Where | Planned in |
 | --- | --- | --- |
-| On Windows, `rl.py init` writes the keys and then fails, because `os.getuid` does not exist there. The half-made `.rl/` blocks a retry | `rl.py:57` | Phase 2 |
-| CI skips the Prometheus and correlation tests because the binaries are absent, so two "Tested" claims are not protected | `ci.yml` | Phase 2 |
+| On Windows, `rl.py init` writes the keys and then fails, because `os.getuid` does not exist there. The half-made `.rl/` blocks a retry | `rl.py:57` | Phase 2, done |
+| CI skips the Prometheus and correlation tests because the binaries are absent, so two "Tested" claims are not protected | `ci.yml` | Phase 2, done |
 | Uploads share the agent thread with sync. A hung control plane plus a full escrow can outlast the lease | `agent.py`, `_commit` | Phase 4 |
 | One tenant's housekeeping error stops the loop for the tenants after it | `app.py`, `tidy` | Phase 4 |
 | `closed`, `refused` and `reported` grow for the life of the process | `agent.py`, `engine.py` | Phase 5 |
 | Audit verification reads the whole chain under a 2 s timeout, and the chain is never trimmed | `store.py` | Phase 7 |
 | Removing the audit rows **and** the head looks like a new tenant: `intact`, 0 entries. Only the exported anchors reveal it | `store.py` | Phase 7 |
-| The production image also installs pytest, MCP and test tools | `Dockerfile` | Phase 2 |
+| The production image also installs pytest, MCP and test tools | `Dockerfile` | Phase 2, done |
+| After a host restart, Compose brings back the control plane and checkout but not the database, because only the app services have a restart policy. Seen in Phase 2 | `docker-compose.yml` | Phase 4 |
 
 ---
 
@@ -360,6 +362,13 @@ Constants keep their order. Line numbers relative to `def`, the exception table 
 
 ## Phase 2: green CI, Compose and kind
 
+**Status: built on 25 December 2026** on branch `feat/phase-2-ci-and-telemetry` and run locally. The new CI steps have not run on GitHub yet. Results are in [`docs/EVIDENCE.md`](docs/EVIDENCE.md). Four things differ from the table below:
+
+- **2.6** lives in `deploy/k8s-observe`, not `deploy/k8s/overlays/observe`. Kustomize rejects an overlay inside its own base as a cycle.
+- **2.7** uses the image id, not the registry digest. An image loaded into kind has no registry digest. The id also changes whenever the code does.
+- **2.10** became an automated check, `make demo-observe`, and it runs in CI. It found D-16 on its first run.
+- **2.11** is not possible yet. GitHub refuses branch protection on a private repository with a free plan, so it waits for decision 6 in section 9.
+
 **Goal.** Every "Written" delivery artefact has run, in public automation where possible.
 
 ### 2.1 First push
@@ -385,7 +394,7 @@ Push the Phase 1 branch and open a pull request. The three `test` jobs should pa
 **Accept when**
 
 - [ ] All jobs are green on `main`, and no test in the `telemetry` job is skipped.
-- [ ] A planted regression turns the pipeline red. Delete a guard from `bad_rule`, see the gate fail, then revert.
+- [x] A planted regression turns the pipeline red. `test_the_gate_fails_on_a_planted_regression` now does this on every run.
 - [ ] `docs/EVIDENCE.md` moves Docker, Compose, kind and Actions out of "Not run", each with a date and a link to the run.
 
 **Résumé effect.** "Docker" may go on the résumé once the `compose` job is green, and "Kubernetes" once `kind` is green (§21.3). Not before.
@@ -662,7 +671,9 @@ Rev 2 has **not** been edited. These lines are out of date or contradicted by a 
 | 13.1 | Four rows "not separately tested" | Tested | Phase 4 |
 | 13.1, 14 | Kill switch | It stops disclosure too. A request already sent cannot be recalled | Phase 1 |
 | 17.2 | No Kubernetes API access | One narrow exception, if option A is chosen | Phase 6 |
-| 18 | psycopg 3.3.10 current; 3.14.11 not run | 3.3.11 available; 3.14.11 ran | Phase 2 |
+| 17.1, 17.3 | Compose and the pipeline are Written, never run | Tested | Phase 2 |
+| 17.2 | No Prometheus in Kubernetes | `deploy/k8s-observe`, and the release is the image id | Phase 2 |
+| 18 | psycopg 3.3.10 current; 3.14.11, Grafana and kind not run | 3.3.11 available; all three ran | Phase 2 |
 | 19 | 66 tests | 107 passed and 2 skipped on 3.14 | Phase 1 |
 | 21.4, question 33 | Three bugs | Add the ones you reproduce | Phase 9 |
 
