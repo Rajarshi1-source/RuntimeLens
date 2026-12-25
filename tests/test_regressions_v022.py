@@ -70,6 +70,27 @@ def test_d02_awkward_scalar_is_stored_or_withheld(lab, spawn, value):
         store.close()
 
 
+def test_d04_kill_switch_stops_disclosure(lab, tmp_path, monkeypatch):
+    from runtimelens.agent import Agent
+    kill = tmp_path / "kill"
+    monkeypatch.setenv("RL_KILL_FILE", str(kill))
+    sent = []
+    agent = Agent(lab.policy, "http://unused", "x", interval_s=0.05)
+
+    def call(path, body):
+        sent.append(path)
+        return (200, {"probes": []}) if path.endswith("sync") else (201, {"slot": 1})
+    agent._call = call
+    kill.touch()                                       # operator has pulled the switch
+    agent.escrow.put({"event_id": "e", "probe_id": "p", "values": {"discount": 1}})   # captured just before
+    agent.start()
+    time.sleep(0.6)
+    agent.stop()
+    print("calls while killed:", sent)
+    assert "/v1/agent/evidence" not in sent
+    assert agent.engine.counts["escrow_destroyed"] == 1
+
+
 class Slotted:
     __slots__ = ("total",)
 
@@ -77,3 +98,20 @@ class Slotted:
 def test_d08_one_unreadable_field_does_not_lose_the_rest():
     out = snapshot({"ok": 1, "cls": Slotted}, ["ok", "cls.total"], {"ok": {}, "cls.total": {}}, b"k")
     assert out["ok"] == 1 and "withheld" in out["cls.total"]
+
+
+def test_d04b_kill_switch_between_permit_and_upload(lab, tmp_path, monkeypatch):
+    from runtimelens.agent import Agent
+    kill = tmp_path / "kill"
+    monkeypatch.setenv("RL_KILL_FILE", str(kill))
+    sent = []
+    agent = Agent(lab.policy, "http://unused", "x")
+
+    def call(path, _body):
+        sent.append(path)
+        kill.touch()                                   # pulled while the permit call was in flight
+        return 201, {"slot": 1}
+    agent._call = call
+    agent._commit({"event_id": "e", "probe_id": "p", "values": {"discount": 1}})
+    assert sent == ["/v1/agent/permits"]
+    assert agent.engine.counts["escrow_destroyed"] == 1 and agent.engine.counts["disclosed"] == 0
