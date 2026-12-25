@@ -13,7 +13,9 @@ From a fresh clone, in Docker under WSL2, with the pinned `python:3.14.11-slim` 
 | Attach on the pinned 3.14.11 image | Passed. The caller needs ptrace rights. Without them it fails with `PermissionError` |
 | Diagnosis gate | 200 correct including 80 correct abstentions, exposure 7 of 23 points |
 | Can the gate fail? | Yes. With one condition removed from the `bad_rule` hypothesis it scored 160 of 200 and exited 1 |
-| Compose, base profile | **Ran by hand, not in CI yet.** Built, four containers healthy, `tests/smoke.sh` passed (`compose-v0.2.1.txt`) |
+| Compose, base profile | Built, four containers healthy, `tests/smoke.sh` passed, by hand (`compose-v0.2.1.txt`) and in CI |
+| kind, two control plane replicas | `tests/smoke.sh` passed in CI |
+| [First CI run](https://github.com/Rajarshi1-source/RuntimeLens/actions/runs/51806372133) | Tests on three Pythons, the Compose demo and kind passed. Trivy failed on CVE-2025-47273 in the part of setuptools bundled inside pip. The affected file is not in that copy. The image no longer ships pip |
 
 ## v0.2, 23 December 2026
 
@@ -64,4 +66,4 @@ One replica on one core, 500 distinct workers polling (`sync-capacity.json`): p9
 
 ## Not run
 
-kind and GitHub Actions have never been executed. The Kubernetes manifests passed kubeconform for Kubernetes 1.37 and nothing more. The Compose `observe` profile and Grafana were not started, though the Grafana queries parse in promtool. No language model was called.
+Attach inside Kubernetes, and whether kind enforces the network policy. The Compose `observe` profile and Grafana were not started, though the Grafana queries parse in promtool. No language model was called.

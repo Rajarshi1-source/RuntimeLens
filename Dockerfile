@@ -2,7 +2,8 @@ FROM python:3.14.11-slim
 WORKDIR /app
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+# The service never installs anything, so pip and the packages bundled inside it do not ship.
+RUN pip install --no-cache-dir -r requirements.txt && pip uninstall -y pip
 COPY runtimelens runtimelens
 COPY control_plane control_plane
 COPY demo demo
