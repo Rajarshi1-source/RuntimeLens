@@ -30,7 +30,8 @@ def active(store, lab, **changes):
 
 
 def test_100_workers_race_for_3_slots(store, lab):
-    spec, results, gate = active(store, lab), [], threading.Barrier(100)
+    """The guarded UPDATE must decide alone. The table constraints would stop a fourth slot too, but only by failing."""
+    spec, results, errors, gate = active(store, lab), [], [], threading.Barrier(100)
 
     def worker():
         event, boot = str(uuid.uuid4()), str(uuid.uuid4())
@@ -39,12 +40,16 @@ def test_100_workers_race_for_3_slots(store, lab):
             try:
                 results.append((store.grant(lab.tenant, spec["probe_id"], event, boot), event, boot))
                 return
-            except Exception:                          # pool pressure: retry the same event
+            except psycopg.OperationalError:           # pool or lock pressure: retry the same event
                 time.sleep(0.05)
+            except Exception as error:                 # UniqueViolation: two workers were promised one slot
+                errors.append(type(error).__name__)
+                return
     threads = [threading.Thread(target=worker) for _ in range(100)]
     [t.start() for t in threads]
     [t.join() for t in threads]
     granted = sorted(r for r in results if r[0])
+    assert not errors
     assert [g[0] for g in granted] == [1, 2, 3] and len(results) == 100
     slot, event, boot = granted[0]                     # a lost reply is retried without burning a slot
     assert store.grant(lab.tenant, spec["probe_id"], event, boot) == slot

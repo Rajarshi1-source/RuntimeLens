@@ -69,7 +69,7 @@ Two control plane versions run together during a rollout, so:
 | Retries are safe | Same event twice gives one slot |
 | Tampering shows | Change a row as the owner, then verify |
 
-Break the SQL on purpose once and watch the race test fail. A race test that passes on broken code is common and worthless.
+Break the SQL on purpose once and watch the race test fail. A race test that passes on broken code is common and worthless. Ours was one until Phase 3: the `CHECK` and the primary key raised, and the test's retry loop hid it. It now retries only on `OperationalError`.
 
 ## Why PostgreSQL, and why not
 

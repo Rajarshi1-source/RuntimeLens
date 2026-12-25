@@ -1,0 +1,15 @@
+Can test_100_workers_race_for_3_slots fail? Commit ab45bb2, 26 December 2026, CPython 3.14.11, PostgreSQL 18.7
+15 runs of each grant_slot. Count, then the result.
+none: the real function. 3.5a: SELECT, then UPDATE to the value read plus one. 3.5b: SELECT, then UPDATE allocated = allocated + 1.
+
+none      15 1 passed 
+3.5a      14 E AssertionError: assert not ['UniqueViolation', 'UniqueViolation', 'UniqueViolation', 'UniqueViolation', 'Uni
+3.5a       1 E AssertionError: assert not ['UniqueViolation', 'UniqueViolation', 'UniqueViolation'] 1 failed 
+3.5b       6 E AssertionError: assert not ['CheckViolation', 'CheckViolation', 'CheckViolation'] 1 failed 
+3.5b       5 E AssertionError: assert not ['CheckViolation', 'CheckViolation', 'CheckViolation', 'CheckViolation'] 1 failed
+3.5b       3 E AssertionError: assert not ['CheckViolation', 'CheckViolation'] 1 failed 
+3.5b       1 E AssertionError: assert not ['CheckViolation', 'CheckViolation', 'CheckViolation', 'CheckViolation', 'CheckVi
+
+Before the repair, the test passed on 3.5a and on 3.5b (one run each):
+1 passed in 0.62s
+1 passed in 0.51s

@@ -28,7 +28,7 @@ This plan implements [`RuntimeLens_Implementation_Plan_REV2.md`](RuntimeLens_Imp
 
 ### 2.1 Repository contents
 
-This is the state **before** Phase 0. Phase 0 has since fixed every row except the GitHub visibility and the missing CI runs.
+This is the state **before** Phase 0. Phases 0 to 2 have since fixed every row.
 
 | Item | Finding |
 | --- | --- |
@@ -362,12 +362,12 @@ Constants keep their order. Line numbers relative to `def`, the exception table 
 
 ## Phase 2: green CI, Compose and kind
 
-**Status: built on 25 December 2026** on branch `feat/phase-2-ci-and-telemetry` and run locally. The new CI steps have not run on GitHub yet. Results are in [`docs/EVIDENCE.md`](docs/EVIDENCE.md). Four things differ from the table below:
+**Status: built on 25 December 2026** on branch `feat/phase-2-ci-and-telemetry` and merged as pull request 3. All jobs passed on GitHub on the first attempt. Results are in [`docs/EVIDENCE.md`](docs/EVIDENCE.md). Four things differ from the table below:
 
 - **2.6** lives in `deploy/k8s-observe`, not `deploy/k8s/overlays/observe`. Kustomize rejects an overlay inside its own base as a cycle.
 - **2.7** uses the image id, not the registry digest. An image loaded into kind has no registry digest. The id also changes whenever the code does.
 - **2.10** became an automated check, `make demo-observe`, and it runs in CI. It found D-16 on its first run.
-- **2.11** is not possible yet. GitHub refuses branch protection on a private repository with a free plan, so it waits for decision 6 in section 9.
+- **2.11** became possible once the repository was public. `main` requires `test` on three Pythons, `telemetry`, `compose` and `kind`, for the owner too. Renaming one of these jobs means updating that list.
 
 **Goal.** Every "Written" delivery artefact has run, in public automation where possible.
 
@@ -393,9 +393,9 @@ Push the Phase 1 branch and open a pull request. The three `test` jobs should pa
 
 **Accept when**
 
-- [ ] All jobs are green on `main`, and no test in the `telemetry` job is skipped.
+- [x] All jobs are green on `main`, and no test in the `telemetry` job is skipped.
 - [x] A planted regression turns the pipeline red. `test_the_gate_fails_on_a_planted_regression` now does this on every run.
-- [ ] `docs/EVIDENCE.md` moves Docker, Compose, kind and Actions out of "Not run", each with a date and a link to the run.
+- [x] `docs/EVIDENCE.md` moves Docker, Compose, kind and Actions out of "Not run", each with a date and a link to the run.
 
 **Résumé effect.** "Docker" may go on the résumé once the `compose` job is green, and "Kubernetes" once `kind` is green (§21.3). Not before.
 
@@ -404,6 +404,10 @@ Push the Phase 1 branch and open a pull request. The three `test` jobs should pa
 ## Phase 3: rebuild the core from memory
 
 **Goal.** You can write `engine.py`, `capture.py`, `spec.py` and `grant_slot` from a blank file and explain each line. This is §20.2, weeks 2 to 4. **Do not delegate it.**
+
+**Status: workbench ready on 25 December 2026. The rebuild itself is yours and has not started.** [`rebuild/README.md`](rebuild/README.md) has the steps, and `python -m rebuild` blanks a step, checks your version with the original tests and saves the failing runs.
+
+Every break below was planted in the finished code first, to see whether a test notices. **3.5 did not**: the race test passed on `SELECT` then `UPDATE`, in two variants. The table constraints rejected the fourth slot, and the test retried that error away. It now counts those errors, and both variants fail in 15 of 15 runs.
 
 Use the starter kit. For each part: type it, run it, break it, answer the "Explain it" question aloud, close the file, then rewrite the real module on a `rebuild/*` branch until the original tests pass.
 
@@ -650,7 +654,7 @@ D-06 raised the bar: a model that writes `1 == 1` now fails validation and falls
 | 3 | Default model | **Open, yours.** §16.1 recommends trying `gpt-6-luna` first and comparing it with `gpt-5.4-mini`. Until Phase 8 has data, `gpt-5.4-mini` stays the control and nothing switches |
 | 4 | Idle poll interval, 4 s or 5 s | **Open.** Recommended: 4 s |
 | 5 | First lab shortcut to remove | **Open.** Recommended: workload identity |
-| 6 | When to make the repository public | **Open, yours.** Recommended: after Phase 2 |
+| 6 | When to make the repository public | **Settled.** Public since 25 December 2026. The whole history, zips included, was scanned: no keys or tokens |
 | 7 | Archive Rev 1 and the zips, or delete them | Recommended: archive. They show how the design changed |
 
 None of these blocks Phases 0 to 2.
