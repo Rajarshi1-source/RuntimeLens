@@ -39,6 +39,8 @@ def load(name):
 
 
 def init(_):
+    if not hasattr(os, "getuid"):                     # before any key is written
+        sys.exit("The lab needs Linux user ids and file modes. Run this in WSL2, on the Linux filesystem.")
     os.makedirs(HOME, mode=0o700)
     private, public = new_keypair()
     tokens = {role: secrets.token_urlsafe(32) for role in ("investigator", "reviewer", "workload")}

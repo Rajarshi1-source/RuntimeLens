@@ -2,10 +2,10 @@
 groups:
   - name: runtimelens-slo
     rules:
-      - {record: "rl:errors:ratio5m", expr: 'sum(rate(rl_api_requests_total{code=~"5.."}[5m])) / sum(rate(rl_api_requests_total[5m]))'}
-      - {record: "rl:errors:ratio30m", expr: 'sum(rate(rl_api_requests_total{code=~"5.."}[30m])) / sum(rate(rl_api_requests_total[30m]))'}
-      - {record: "rl:errors:ratio1h", expr: 'sum(rate(rl_api_requests_total{code=~"5.."}[1h])) / sum(rate(rl_api_requests_total[1h]))'}
-      - {record: "rl:errors:ratio6h", expr: 'sum(rate(rl_api_requests_total{code=~"5.."}[6h])) / sum(rate(rl_api_requests_total[6h]))'}
+      - {record: "rl:errors:ratio5m", expr: '(sum(rate(rl_api_requests_total{code=~"5.."}[5m])) or vector(0)) / sum(rate(rl_api_requests_total[5m]))'}
+      - {record: "rl:errors:ratio30m", expr: '(sum(rate(rl_api_requests_total{code=~"5.."}[30m])) or vector(0)) / sum(rate(rl_api_requests_total[30m]))'}
+      - {record: "rl:errors:ratio1h", expr: '(sum(rate(rl_api_requests_total{code=~"5.."}[1h])) or vector(0)) / sum(rate(rl_api_requests_total[1h]))'}
+      - {record: "rl:errors:ratio6h", expr: '(sum(rate(rl_api_requests_total{code=~"5.."}[6h])) or vector(0)) / sum(rate(rl_api_requests_total[6h]))'}
       - alert: ControlPlaneFastBurn
         expr: rl:errors:ratio1h > 14.4 * 0.001 and rl:errors:ratio5m > 14.4 * 0.001
         labels: {severity: page}

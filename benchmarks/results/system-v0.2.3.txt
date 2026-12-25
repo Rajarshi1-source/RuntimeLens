@@ -1,0 +1,65 @@
+RuntimeLens v0.2.3, commit 72af3a6, 25 December 2026. Docker under WSL2.
+
+== tests/telemetry.sh
+  SUCCESS: 1 rule files found
+ SUCCESS: /etc/prometheus/prometheus.yml is valid prometheus config file syntax
+  SUCCESS: 8 rules found
+  SUCCESS
+tests/test_correlation.py::test_one_trace_id_everywhere PASSED           [ 33%]
+tests/test_end_to_end.py::test_slo_guard_with_real_prometheus[0.1] PASSED [ 66%]
+tests/test_end_to_end.py::test_slo_guard_with_real_prometheus[0.0] PASSED [100%]
+========================= 3 passed in 82.33s (0:01:22) =========================
+telemetry exit 0
+
+== Compose
+make up: exit 0 in 11 s
+make demo: exit 0 in 7 s
+make observe: exit 0 in 21 s
+make demo-observe: exit 0 in 25 s
+smoke test passed
+ok   Grafana is up
+ok   data source prom
+ok   data source loki
+ok   data source tempo
+ok   panel 'Live workers'
+ok   panel 'Active probes'
+ok   panel 'Breaker trips'
+ok   panel 'API error ratio, 5 minutes'
+ok   panel 'Checkout error ratio (what the SLO guard watches)'
+ok   panel 'Checkout latency'
+ok   panel 'Checkout latency'
+ok   panel 'Checkout latency'
+ok   panel 'Disclosure slots'
+ok   panel 'Decisions'
+ok   panel 'Control plane p99 by route'
+ok   Loki has the failed checkout
+ok   Tempo has the trace that log line names
+telemetry check passed
+
+== kind, deploy/k8s-observe
+checkout-64b84766-d6sq8          1/1     Running   0          12s   10
+checkout-64b84766-w5n2l          1/1     Running   0          12s   10
+checkout-64b84766-zvjcj          1/1     Running   0          12s   10
+control-plane-75b5fc6c66-2hpdm   1/1     Running   0          12s   10
+control-plane-75b5fc6c66-792s5   1/1     Running   0          12s   10
+db-0                             1/1     Running   0          12s   10
+prometheus-666b48bf4f-z8nds      1/1     Running   0          12s   10
+runtimelens:sha-3cf16825b584 sha-3cf16825b584
+smoke test passed
+cluster check passed: 5 pods scraped, policies enforced
+cluster check exit 0
+actionlint exit 0
+
+== kind, one network policy removed at a time (same day, before the commit)
+Prometheus policy removed: 'Prometheus cannot reach the control plane', exit 1
+Database policy removed: 'checkout can reach the database: the policy is not enforced', exit 1
+Both restored: exit 0
+
+== Image, requirements split
+old 57 packages ['httpx', 'mcp', 'pytest']
+old 306231453
+new 38 packages []
+new 269541394
+trivy exit 0
+
+== Diagnosis gate: exit 0, 200 correct, 0 wrong, 80 abstained, exposure 7

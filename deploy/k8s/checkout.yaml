@@ -28,7 +28,7 @@ spec:
             - {name: RL_POLICY, value: /config/policy.json}
             - {name: RL_WORKLOAD_TOKEN, valueFrom: {secretKeyRef: {name: rl-workload, key: token}}}
             - {name: RL_SUBJECT_SALT, valueFrom: {secretKeyRef: {name: rl-workload, key: salt}}}
-            - {name: RL_RELEASE, value: v2.4.1}   # CI sets this to the image digest
+            - {name: RL_RELEASE, value: lab}   # kind-up.sh sets this and the image tag to the image's own id
           volumeMounts: [{name: config, mountPath: /config, readOnly: true}, {name: tmp, mountPath: /tmp}]
           securityContext: {readOnlyRootFilesystem: true, allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
           readinessProbe: {httpGet: {path: /healthz, port: 8000}, periodSeconds: 5}

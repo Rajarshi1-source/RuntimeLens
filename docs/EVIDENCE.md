@@ -2,6 +2,23 @@
 
 Raw output is in `benchmarks/results/`.
 
+## v0.2.3, 25 December 2026
+
+Same setup. This release turns the SLO guard on for healthy services and adds the telemetry checks: [FIXES-v0.2.3.md](FIXES-v0.2.3.md). All of it ran locally. The new CI steps have not run on GitHub yet.
+
+| Check | Result |
+| --- | --- |
+| Full suite, CPython 3.14.11 | 112 passed, 3 skipped (`tests-v0.2.3-3.14.11.txt`). The three need real telemetry servers and passed in the next row |
+| `make telemetry`: Prometheus 3.17.0, Loki 3.7.11, Tempo 3.1.2, Collector 0.167.0 | 3 passed, and a skip would fail the run. The alert rules pass their own tests, including one that must page |
+| Same suite, 3.13.18 and 3.12.16 | 111 passed, 4 skipped: the same three, and attach |
+| SLO guard on a service with no errors | v0.2.2 stored no baseline, so the guard was off (`regressions-on-v0.2.2.txt`). Now revoked after a jump from 0% to 50% |
+| Compose `observe` profile, Grafana 13.4.1 | First run. All nine panels return data, and a trace id from Loki opens in Tempo, both read through Grafana ([screenshot](grafana-observe.png)) |
+| kind with Prometheus | Smoke test passed, all five pods scraped, SLO guard has a baseline (`system-v0.2.3.txt`) |
+| Network policies in kind | Enforced. The check fails when either the database or the Prometheus policy is removed |
+| `subject_ref` in the checkout log | Equals `rl.py ref` on Compose and kind, now part of the smoke test |
+| Image | 38 Python packages, was 57. 270 MB, was 306 MB. Trivy 0.70.0 finds nothing critical or high with a fix |
+| Diagnosis gate | Unchanged: 200 correct including 80 correct abstentions, exposure 7 of 23. A planted regression is now a test |
+
 ## v0.2.2, 25 December 2026
 
 Same setup as v0.2.1 below. This release fixes 13 defects, listed in [FIXES-v0.2.2.md](FIXES-v0.2.2.md).
@@ -14,7 +31,8 @@ Same setup as v0.2.1 below. This release fixes 13 defects, listed in [FIXES-v0.2
 | Reading a 5 MB string from a captured field | 3.6 s on v0.2.1, one run. The test requires under 5 ms on v0.2.2 |
 | Diagnosis gate | Unchanged: 200 correct including 80 correct abstentions, exposure 7 of 23. Exits 1 on a planted regression |
 | Compose and kind | `tests/smoke.sh` passed on both, by hand (`system-v0.2.2.txt`) |
-| `subject_ref` in the checkout log | Equals `rl.py ref` on Compose and on kind. Checked by hand, not in CI yet |
+| `subject_ref` in the checkout log | Equals `rl.py ref` on Compose and on kind, by hand |
+| [CI on `main`](https://github.com/Rajarshi1-source/RuntimeLens/actions/runs/51816264231) | Passed: tests on three Pythons, Compose with the Trivy scan, kind |
 
 ## v0.2.1, 25 December 2026
 
@@ -80,4 +98,4 @@ One replica on one core, 500 distinct workers polling (`sync-capacity.json`): p9
 
 ## Not run
 
-Attach inside Kubernetes, and whether kind enforces the network policy. The Compose `observe` profile and Grafana were not started, though the Grafana queries parse in promtool. No language model was called.
+Attach inside Kubernetes. The `release-replay` job and the EC2 switch. Benchmarks on any version after v0.2. No language model was called.

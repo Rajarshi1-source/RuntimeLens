@@ -26,6 +26,7 @@ Separate "target", "measured" and "met". Meeting a 30-day SLO needs 30 days.
 A naive guard stops probes when the budget burns, which removes debugging during the incident. This one records the error ratio at approval and revokes when **both** windows exceed `max(2 × baseline, baseline + 0.01)`.
 
 - No reading (Prometheus down, no traffic, `NaN`) means do nothing. Expiry is the backstop. Do not treat unknown as healthy *or* as failing.
+- **No errors is a reading: 0.** A counter with no 5xx yet has no 5xx series, so a plain ratio returns nothing. Up to v0.2.2 that switched the guard off for healthy services. Keep `or vector(0)` on the top half of any error ratio, never on the bottom half: no traffic must stay unknown.
 - It detects coincidence, not cause. A false revoke costs a minute; that is the right way to be wrong.
 - `http_requests_total` needs `service` and `code` labels, or the query returns nothing and the guard is silently blind.
 
@@ -39,7 +40,7 @@ A naive guard stops probes when the budget burns, which removes debugging during
 
 **Gap in v0.2:** alerts count only 5xx. A worker whose syncs are rejected with 422 goes quiet without any alert. Add one on `rl_api_requests_total{route="/v1/agent/sync",code=~"4.."}`.
 
-After changing rules: `promtool check rules ops/rules.yml`. Copy each new dashboard query into a temporary rule file to check that too.
+After changing rules, add a case to `tests/rules_test.yml` and run `make telemetry`. After changing a panel, run `make observe && make demo-observe`. Copy each new dashboard query into a temporary rule file to check that too.
 
 ## Measuring overhead
 

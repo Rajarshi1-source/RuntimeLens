@@ -34,7 +34,7 @@ You need Docker with Compose and Python 3.12 or newer. On Windows use WSL2 and k
 
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
+pip install -r requirements-dev.txt
 python rl.py init      # keys, tokens and policy in .rl/, never committed
 make up                # PostgreSQL, control plane, two checkout workers
 make demo              # the whole investigation as a check
@@ -53,7 +53,11 @@ python rl.py export-test <probe_id> > tests/test_regression.py   # production bu
 
 Try `user-9001` and `user-5555`. The status and log line look the same, but the cause differs each time. One function holds one probe at a time, so run `python rl.py revoke <probe_id>` before the next one, or propose with `--hits 1`.
 
-`make observe` adds Prometheus, Grafana (localhost:3000), Loki, Tempo and the Collector. `make kind` deploys to a local Kubernetes cluster.
+`make observe` adds Prometheus, Grafana (localhost:3000), Loki, Tempo and the Collector. `make demo-observe` runs the demo again and checks through Grafana that every panel has data. Log in as `admin` with `RL_GRAFANA_PASSWORD` from `.rl/lab.env`. `make kind` deploys to a local Kubernetes cluster, with Prometheus.
+
+![Grafana during four minutes of synthetic traffic, with one probe a minute](docs/grafana-observe.png)
+
+*A real run on 25 December 2026. The 2 s points at the lower right are left over from a database outage a few minutes earlier.*
 
 ## Connect a coding agent
 
@@ -75,7 +79,7 @@ psql "$RL_TEST_OWNER_DSN" -f control_plane/schema.sql   # once, in an empty data
 RL_TEST_OWNER_DSN=postgresql://postgres@... RL_TEST_APP_DSN=postgresql://rl_app@... python -m pytest
 ```
 
-Without the two DSNs the unit tests run and the rest skip. Set `RL_PROMETHEUS_BIN` for the SLO guard test.
+Without the two DSNs the unit tests run and the rest skip. `make telemetry` runs the tests that need real Prometheus, Loki, Tempo and the Collector. It uses the same two DSNs and starts the servers in Docker.
 
 ## Limits
 

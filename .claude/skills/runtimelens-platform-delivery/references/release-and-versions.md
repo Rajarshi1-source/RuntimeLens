@@ -17,11 +17,11 @@ Checked against Git tags and PyPI on 24 December 2026.
 | Prometheus | 3.17.0 | Yes | |
 | Loki / Tempo / Collector | 3.7.11 / 3.1.2 / 0.167.0 | Yes | Collector `batch` processor is deprecated and not used |
 | k6 | 2.4.0 | Yes | |
-| Grafana | 13.4.1 | No | |
-| Kubernetes / kind | 1.37 / 0.33.0 | No | 1.38.0 is out. Stay one minor behind |
-| Compose | 5.8.1 | Config check only | |
+| Grafana | 13.4.1 | Yes | |
+| Kubernetes / kind | 1.37 / 0.33.0 | Yes | 1.38.0 is out. Stay one minor behind |
+| Compose | 5.8.1 | 5.6.0 | |
 
-Pins live in `requirements.txt`, `pyproject.toml`, `Dockerfile`, `docker-compose.yml`, `deploy/k8s/` and `ci.yml`. Change them together, then update plan section 18.
+Pins live in `requirements.txt`, `requirements-dev.txt`, `pyproject.toml`, `Dockerfile`, `docker-compose.yml`, `deploy/k8s/`, `deploy/k8s-observe/` and `ci.yml`. Change them together, then update plan section 18.
 
 **Upgrade rules.** One layer per pull request. Major versions get a changelog read first. A CPython minor upgrade changes every code fingerprint, so all pending approvals stop matching; that is correct. Test `engine.py` on the new minor before anything else.
 

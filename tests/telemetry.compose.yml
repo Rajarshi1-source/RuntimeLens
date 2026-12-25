@@ -1,0 +1,5 @@
+# Publishes the telemetry ports on this machine, for tests/telemetry.sh only.
+services:
+  loki: {ports: ["127.0.0.1:3100:3100"]}
+  tempo: {ports: ["127.0.0.1:3200:3200"]}
+  collector: {ports: ["127.0.0.1:4318:4318"]}

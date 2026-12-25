@@ -36,6 +36,9 @@ The worker refused to send that one value. The rest of the snapshot is good.
 ## Breaker tripped
 The callback used more than `max_overhead_ratio` of wall time. The function is hot. Move the probe to a caller that runs once per request. Do not raise the ratio during an incident.
 
+## Is the SLO guard on?
+Run `python rl.py show <probe_id>` and read `baseline_error_ratio`. A number, including `0.0`, means the guard compares against it. `null` means the guard is off for this probe, and only expiry or a person will stop it. Causes: no `RL_PROMETHEUS_URL`, Prometheus unreachable, or no checkout traffic in the five minutes before approval. Fix the cause, revoke and propose again.
+
 ## Control plane down
 Checkout is unaffected. New approvals and disclosures stop. Check `/readyz`: a 503 there with a healthy `/healthz` means PostgreSQL. Restore it, then propose again. Old probes stay closed.
 

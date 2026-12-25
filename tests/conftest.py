@@ -113,3 +113,10 @@ def wait_for(check, seconds=10):
             return value
         time.sleep(0.05)
     raise AssertionError("timed out waiting for condition")
+
+
+def pytest_sessionfinish(session, exitstatus):
+    """RL_NO_SKIPS=1 turns a skip into a failure, for runs that exist to prove those tests ran."""
+    reporter = session.config.pluginmanager.get_plugin("terminalreporter")
+    if os.getenv("RL_NO_SKIPS") and exitstatus == 0 and reporter.stats.get("skipped"):
+        session.exitstatus = 1

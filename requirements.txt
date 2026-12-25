@@ -1,12 +1,10 @@
+# What the two services import. The image installs this file and nothing else.
 cryptography==51.0.1
 fastapi==0.168.4
 pydantic==2.14.4
 uvicorn==0.58.0
 psycopg[binary,pool]==3.3.10
 prometheus-client==0.27.0
-httpx==0.29.0
-mcp==2.4.1
-pytest==9.2.0
 opentelemetry-sdk==1.46.2
 opentelemetry-exporter-otlp-proto-http==1.46.2
 opentelemetry-instrumentation-logging==0.67b2
