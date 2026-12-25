@@ -4,7 +4,7 @@ Raw output is in `benchmarks/results/`.
 
 ## v0.2.3, 25 December 2026
 
-Same setup. This release turns the SLO guard on for healthy services and adds the telemetry checks: [FIXES-v0.2.3.md](FIXES-v0.2.3.md). All of it ran locally. The new CI steps have not run on GitHub yet.
+Same setup. This release turns the SLO guard on for healthy services and adds the telemetry checks: [FIXES-v0.2.3.md](FIXES-v0.2.3.md). All of it ran locally first, then in [CI for pull request 3](https://github.com/Rajarshi1-source/RuntimeLens/actions/runs/51824268434): all six jobs passed on the first attempt.
 
 | Check | Result |
 | --- | --- |
@@ -18,6 +18,7 @@ Same setup. This release turns the SLO guard on for healthy services and adds th
 | `subject_ref` in the checkout log | Equals `rl.py ref` on Compose and kind, now part of the smoke test |
 | Image | 38 Python packages, was 57. 270 MB, was 306 MB. Trivy 0.70.0 finds nothing critical or high with a fix |
 | Diagnosis gate | Unchanged: 200 correct including 80 correct abstentions, exposure 7 of 23. A planted regression is now a test |
+| Can the slot race test fail? | Not before. On a `grant_slot` that reads and then writes, it passed, because the table constraints raised and the test retried. Repaired in Phase 3: two broken variants fail 15 of 15 runs, the real one passes 15 of 15 (`race-test-check.txt`) |
 
 ## v0.2.2, 25 December 2026
 
