@@ -1,0 +1,14 @@
+# The base plus Prometheus. Without it the SLO guard has no readings and only expiry stops a probe.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: runtimelens
+resources: [../k8s, prometheus.yaml]
+configMapGenerator:
+  - name: prometheus
+    files: [prometheus.yml, rules.yml]          # kind-up.sh copies rules.yml from ops/
+patches:
+  - target: {kind: Deployment, name: control-plane}
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: {name: RL_PROMETHEUS_URL, value: "http://prometheus:9090"}
