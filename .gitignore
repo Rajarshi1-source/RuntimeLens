@@ -1,6 +1,10 @@
 # Claude Code local settings
 .claude/settings.local.json
 
+# RuntimeLens lab secrets: reviewer private key, tokens, passwords. Never commit.
+.rl/
+reviewer.key
+
 # Environment variables
 .env
 .env.*
@@ -12,6 +16,7 @@ __pycache__/
 .venv/
 venv/
 .pytest_cache/
+*.egg-info/
 .mypy_cache/
 
 # Node.js
