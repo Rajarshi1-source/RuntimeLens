@@ -148,7 +148,7 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "sum(rate(http_requests_total{service=\"checkout\",code=~\"5..\"}[1m])) / sum(rate(http_requests_total{service=\"checkout\"}[1m]))",
+     "expr": "(sum(rate(http_requests_total{service=\"checkout\",code=~\"5..\"}[1m])) or vector(0)) / sum(rate(http_requests_total{service=\"checkout\"}[1m]))",
      "legendFormat": "errors"
     }
    ]

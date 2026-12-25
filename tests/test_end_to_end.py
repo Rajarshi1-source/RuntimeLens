@@ -302,8 +302,9 @@ def test_mcp_investigation_over_stdio(lab, spawn):
 
 
 @pytest.mark.skipif(not (os.getenv("RL_PROMETHEUS_BIN") or shutil.which("prometheus")), reason="no Prometheus binary")
-def test_slo_guard_with_real_prometheus(lab, spawn, tmp_path):
-    """Steady errors do not disarm the probe. A jump above the approval-time baseline does."""
+@pytest.mark.parametrize("before", [0.1, 0.0])
+def test_slo_guard_with_real_prometheus(lab, spawn, tmp_path, before):
+    """Steady errors do not disarm the probe. A jump above the approval-time baseline does, also from no errors at all."""
     port = free_port()
     world = World(lab, spawn, RL_PROMETHEUS_URL=f"http://127.0.0.1:{port}", RL_SLO_SHORT="5s", RL_SLO_LONG="10s")
     worker = world.worker()
@@ -319,13 +320,15 @@ def test_slo_guard_with_real_prometheus(lab, spawn, tmp_path):
         stop, i = time.monotonic() + seconds, 0
         while time.monotonic() < stop:
             i += 1
-            httpx.post(worker.url + ("/lab/fail" if i % fail_every == 0 else "/api/checkout"), trust_env=False)
+            httpx.post(worker.url + ("/lab/fail" if fail_every and i % fail_every == 0 else "/api/checkout"), trust_env=False)
             time.sleep(0.02)
+    steady = round(1 / before) if before else None     # 10%: an incident is already under way
     try:
-        traffic(14, 10)                                # an incident is already under way: 10% errors
+        traffic(14, steady)
         probe_id = world.arm(ttl_s=120)
-        traffic(8, 10)
+        traffic(8, steady)
         assert world.probe(probe_id)["state"] == "active"
+        assert world.probe(probe_id)["baseline_error_ratio"] == pytest.approx(before, abs=0.05)     # None: guard is off
         traffic(14, 2)                                 # now 50%
         row = wait_for(lambda: (p := world.probe(probe_id))["state"] == "revoked" and p)
         assert row["state_reason"] == "error_ratio_regressed"

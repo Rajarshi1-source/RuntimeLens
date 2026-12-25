@@ -1,0 +1,24 @@
+# promtool test rules. A healthy service reads 0, silence reads nothing, and a real burn pages.
+rule_files: [/etc/prometheus/rules.yml]
+evaluation_interval: 1m
+tests:
+  - name: healthy
+    interval: 1m
+    input_series: [{series: 'rl_api_requests_total{code="200"}', values: 0+60x90}]
+    promql_expr_test: [{expr: "rl:errors:ratio5m", eval_time: 80m, exp_samples: [{labels: "rl:errors:ratio5m", value: 0}]}]
+    alert_rule_test: [{eval_time: 80m, alertname: ControlPlaneFastBurn, exp_alerts: []}]
+  - name: no traffic
+    interval: 1m
+    input_series: [{series: 'rl_api_requests_total{code="200"}', values: 5x90}]
+    promql_expr_test: [{expr: "rl:errors:ratio5m >= 0", eval_time: 80m, exp_samples: []}]
+  - name: two percent errors
+    interval: 1m
+    input_series:
+      - {series: 'rl_api_requests_total{code="200"}', values: 0+98x90}
+      - {series: 'rl_api_requests_total{code="500"}', values: 0+2x90}
+    alert_rule_test:
+      - eval_time: 80m
+        alertname: ControlPlaneFastBurn
+        exp_alerts:
+          - exp_labels: {severity: page}
+            exp_annotations: {summary: "Control plane is burning its 30-day budget 14x too fast", runbook: docs/RUNBOOKS.md#control-plane-down}

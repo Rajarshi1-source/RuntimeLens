@@ -11,7 +11,8 @@ import os
 import urllib.parse
 import urllib.request
 
-QUERY = ('sum(rate(http_requests_total{{service="{service}",code=~"5.."}}[{window}]))'
+# Without `or vector(0)` a service with no errors has no 5xx series, so it would read as unknown, not as 0.
+QUERY = ('(sum(rate(http_requests_total{{service="{service}",code=~"5.."}}[{window}])) or vector(0))'
          ' / sum(rate(http_requests_total{{service="{service}"}}[{window}]))')
 
 

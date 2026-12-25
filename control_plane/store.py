@@ -111,7 +111,8 @@ class Store:
         with self.tx(tenant) as conn:
             row = conn.execute(
                 """SELECT id::text, state, state_reason, spec, spec_sha256, approval, allocated, hit_cap,
-                          created_at, approved_at, expires_at FROM probe WHERE tenant_id=%s AND id=%s""",
+                          created_at, approved_at, expires_at, baseline_error_ratio
+                   FROM probe WHERE tenant_id=%s AND id=%s""",
                 (tenant, probe_id)).fetchone()
             if row:
                 row["workers"] = conn.execute(
