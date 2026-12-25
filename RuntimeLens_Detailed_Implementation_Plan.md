@@ -293,7 +293,7 @@ git ls-files -s '*.sh'        # every line must start with 100755
 
 ## Phase 1: v0.2.2 hardening
 
-**Status: built on 25 December 2026** on branch `fix/v0.2.2-hardening`, in one commit per group. The prepared patch was reviewed first, and three gaps in it were closed: the kill switch between permit and upload, the exception table and signature in the fingerprint, and error messages that can quote captured values.
+**Status: done on 25 December 2026** on branch `fix/v0.2.2-hardening`, in one commit per group. The prepared patch was reviewed first, and three gaps in it were closed: the kill switch between permit and upload, the exception table and signature in the fingerprint, and error messages that can quote captured values.
 
 **Goal.** Close every P0 and P1 code defect before CI turns green around them.
 
@@ -351,10 +351,10 @@ Constants keep their order. Line numbers relative to `def`, the exception table 
 
 **Accept when**
 
-- [ ] 107 passed and 2 skipped on 3.14. On 3.12 and 3.13, 106 passed and 3 skipped. That is 6 more cases than first planned, for the three gaps above.
-- [ ] `tests/test_regressions_v022.py` gives 25 failures on v0.2.1 with CPython 3.14.
-- [ ] `make up && make demo` passes.
-- [ ] `SECURITY.md` and `RUNBOOKS.md` describe the kill switch and the new `withheld` reasons. The version is 0.2.2.
+- [x] 107 passed and 2 skipped on 3.14. On 3.12 and 3.13, 106 passed and 3 skipped. That is 6 more cases than first planned, for the three gaps above.
+- [x] `tests/test_regressions_v022.py` gives 25 failures on v0.2.1 with CPython 3.14.
+- [x] `make up && make demo` passes. So does the same demo on kind.
+- [x] `SECURITY.md` and `RUNBOOKS.md` describe the kill switch and the new `withheld` reasons. The version is 0.2.2.
 
 ---
 

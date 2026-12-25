@@ -2,6 +2,20 @@
 
 Raw output is in `benchmarks/results/`.
 
+## v0.2.2, 25 December 2026
+
+Same setup as v0.2.1 below. This release fixes 13 defects, listed in [FIXES-v0.2.2.md](FIXES-v0.2.2.md).
+
+| Check | Result |
+| --- | --- |
+| Full suite, CPython 3.14.11 | 107 passed, 2 skipped: no Prometheus binary, no Loki and Tempo (`tests-v0.2.2-3.14.11.txt`) |
+| Same suite, 3.13.18 and 3.12.16 | 106 passed, 3 skipped: the same two, and attach |
+| New tests against v0.2.1 | 25 of 28 fail, 3 are guards (`regressions-on-v0.2.1.txt`) |
+| Reading a 5 MB string from a captured field | 3.6 s on v0.2.1, one run. The test requires under 5 ms on v0.2.2 |
+| Diagnosis gate | Unchanged: 200 correct including 80 correct abstentions, exposure 7 of 23. Exits 1 on a planted regression |
+| Compose and kind | `tests/smoke.sh` passed on both, by hand (`system-v0.2.2.txt`) |
+| `subject_ref` in the checkout log | Equals `rl.py ref` on Compose and on kind. Checked by hand, not in CI yet |
+
 ## v0.2.1, 25 December 2026
 
 From a fresh clone, in Docker under WSL2, with the pinned `python:3.14.11-slim` and `postgres:18.7` images.
@@ -19,7 +33,7 @@ From a fresh clone, in Docker under WSL2, with the pinned `python:3.14.11-slim` 
 
 ## v0.2, 23 December 2026
 
-Run in a two-core x86-64 Linux container. The benchmark numbers below also come from v0.2 and have not been repeated on v0.2.1.
+Run in a two-core x86-64 Linux container. The benchmark numbers below also come from v0.2 and have not been repeated since. v0.2.2 changed the capture and polling code, so do not quote them for it.
 
 | Check | Result |
 | --- | --- |

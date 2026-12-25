@@ -1,0 +1,22 @@
+RuntimeLens v0.2.2, commit c86ec04, 25 December 2026. PostgreSQL 18.7 in Docker under WSL2.
+
+Diagnosis gate on 3.12, 3.13 and 3.14: exit 0, correct 200, wrong_cause 0, abstained 80, exposure 7
+Diagnosis gate with one condition removed from bad_rule: exit 1
+
+Compose, base profile
+up exit 0
+smoke, stderr piped: exit 0; smoke test passed
+log ref: "subject_ref": "235b0e26cae60aaf88a883d3"  cli: 235b0e26cae60aaf88a883d3
+version 0.2.2
+
+kind, cluster lens, manifests in deploy/k8s
+kind-up exit 0
+smoke exit 0; smoke test passed
+log ref: "subject_ref": "a9cce140d80dfe93bf59ae52"  cli: a9cce140d80dfe93bf59ae52
+checkout-db8b894c6-k4zdj         1/1   Running   0     85s
+checkout-db8b894c6-pgk2k         1/1   Running   0     85s
+checkout-db8b894c6-w5t5q         1/1   Running   0     85s
+control-plane-6fd5c79945-5cj66   1/1   Running   0     85s
+control-plane-6fd5c79945-n2h2h   1/1   Running   0     85s
+db-0                             1/1   Running   0     85s
+Deleted nodes: ["lens-control-plane"]
