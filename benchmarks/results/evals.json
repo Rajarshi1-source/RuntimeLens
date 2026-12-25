@@ -1,0 +1,24 @@
+{
+  "cases": 200,
+  "seed": 7,
+  "fields_captured": [
+    "active_rev",
+    "cached_currency",
+    "cached_rev",
+    "discount",
+    "order.currency",
+    "rule_cap"
+  ],
+  "exposure": 7,
+  "capture_everything_exposure": 23,
+  "planner": {
+    "correct": 200,
+    "wrong_cause": 0,
+    "abstained": 80
+  },
+  "first_guess": {
+    "correct": 40,
+    "wrong_cause": 160,
+    "abstained": 0
+  }
+}

@@ -1,0 +1,7 @@
+.git
+.rl
+.venv
+**/__pycache__
+tests
+benchmarks
+docs

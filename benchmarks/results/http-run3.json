@@ -1,0 +1,227 @@
+{
+  "python": "3.14.6",
+  "cores": 2,
+  "rate_per_s": 300,
+  "duration": "15s",
+  "runs_per_condition": 6,
+  "median": {
+    "no_sdk": {
+      "cpu_us_per_request": 685.4,
+      "p50": 0.669,
+      "p95": 0.883,
+      "p99": 1.119
+    },
+    "idle": {
+      "cpu_us_per_request": 684.3,
+      "p50": 0.659,
+      "p95": 0.889,
+      "p99": 1.196
+    },
+    "armed_gated": {
+      "cpu_us_per_request": 696.5,
+      "p50": 0.675,
+      "p95": 0.913,
+      "p99": 1.212
+    },
+    "armed_always_on": {
+      "cpu_us_per_request": 716.5,
+      "p50": 0.684,
+      "p95": 0.907,
+      "p99": 1.144
+    }
+  },
+  "runs": [
+    {
+      "condition": "idle",
+      "requests": 4501,
+      "cpu_us_per_request": 730.9,
+      "p50": 0.703,
+      "p95": 0.948,
+      "p99": 1.58
+    },
+    {
+      "condition": "armed_gated",
+      "requests": 4501,
+      "cpu_us_per_request": 686.5,
+      "p50": 0.657,
+      "p95": 0.897,
+      "p99": 1.171
+    },
+    {
+      "condition": "armed_always_on",
+      "requests": 4501,
+      "cpu_us_per_request": 737.6,
+      "p50": 0.712,
+      "p95": 0.928,
+      "p99": 1.23
+    },
+    {
+      "condition": "armed_gated",
+      "requests": 4501,
+      "cpu_us_per_request": 719.8,
+      "p50": 0.698,
+      "p95": 0.921,
+      "p99": 1.186
+    },
+    {
+      "condition": "no_sdk",
+      "requests": 4501,
+      "cpu_us_per_request": 671.0,
+      "p50": 0.662,
+      "p95": 0.869,
+      "p99": 1.048
+    },
+    {
+      "condition": "no_sdk",
+      "requests": 4501,
+      "cpu_us_per_request": 688.7,
+      "p50": 0.677,
+      "p95": 0.89,
+      "p99": 1.139
+    },
+    {
+      "condition": "armed_always_on",
+      "requests": 4501,
+      "cpu_us_per_request": 744.3,
+      "p50": 0.721,
+      "p95": 0.954,
+      "p99": 1.176
+    },
+    {
+      "condition": "idle",
+      "requests": 4501,
+      "cpu_us_per_request": 684.3,
+      "p50": 0.661,
+      "p95": 0.888,
+      "p99": 1.157
+    },
+    {
+      "condition": "idle",
+      "requests": 4501,
+      "cpu_us_per_request": 684.3,
+      "p50": 0.655,
+      "p95": 0.889,
+      "p99": 1.233
+    },
+    {
+      "condition": "armed_gated",
+      "requests": 4501,
+      "cpu_us_per_request": 693.2,
+      "p50": 0.68,
+      "p95": 0.907,
+      "p99": 1.237
+    },
+    {
+      "condition": "armed_always_on",
+      "requests": 4501,
+      "cpu_us_per_request": 739.8,
+      "p50": 0.705,
+      "p95": 0.962,
+      "p99": 1.368
+    },
+    {
+      "condition": "armed_gated",
+      "requests": 4501,
+      "cpu_us_per_request": 746.5,
+      "p50": 0.734,
+      "p95": 0.956,
+      "p99": 1.403
+    },
+    {
+      "condition": "no_sdk",
+      "requests": 4501,
+      "cpu_us_per_request": 693.2,
+      "p50": 0.687,
+      "p95": 0.892,
+      "p99": 1.157
+    },
+    {
+      "condition": "idle",
+      "requests": 4501,
+      "cpu_us_per_request": 586.5,
+      "p50": 0.557,
+      "p95": 0.744,
+      "p99": 0.893
+    },
+    {
+      "condition": "armed_always_on",
+      "requests": 4501,
+      "cpu_us_per_request": 677.6,
+      "p50": 0.653,
+      "p95": 0.868,
+      "p99": 1.098
+    },
+    {
+      "condition": "armed_always_on",
+      "requests": 4501,
+      "cpu_us_per_request": 695.4,
+      "p50": 0.663,
+      "p95": 0.885,
+      "p99": 1.104
+    },
+    {
+      "condition": "no_sdk",
+      "requests": 4501,
+      "cpu_us_per_request": 664.3,
+      "p50": 0.647,
+      "p95": 0.859,
+      "p99": 1.064
+    },
+    {
+      "condition": "no_sdk",
+      "requests": 4501,
+      "cpu_us_per_request": 682.1,
+      "p50": 0.662,
+      "p95": 0.886,
+      "p99": 1.099
+    },
+    {
+      "condition": "armed_gated",
+      "requests": 4501,
+      "cpu_us_per_request": 699.8,
+      "p50": 0.669,
+      "p95": 0.92,
+      "p99": 1.255
+    },
+    {
+      "condition": "idle",
+      "requests": 4501,
+      "cpu_us_per_request": 684.3,
+      "p50": 0.658,
+      "p95": 0.891,
+      "p99": 1.159
+    },
+    {
+      "condition": "no_sdk",
+      "requests": 4501,
+      "cpu_us_per_request": 695.4,
+      "p50": 0.676,
+      "p95": 0.879,
+      "p99": 1.205
+    },
+    {
+      "condition": "armed_gated",
+      "requests": 4501,
+      "cpu_us_per_request": 671.0,
+      "p50": 0.643,
+      "p95": 0.876,
+      "p99": 1.134
+    },
+    {
+      "condition": "armed_always_on",
+      "requests": 4501,
+      "cpu_us_per_request": 668.7,
+      "p50": 0.638,
+      "p95": 0.866,
+      "p99": 1.113
+    },
+    {
+      "condition": "idle",
+      "requests": 4501,
+      "cpu_us_per_request": 697.6,
+      "p50": 0.675,
+      "p95": 0.877,
+      "p99": 1.239
+    }
+  ]
+}

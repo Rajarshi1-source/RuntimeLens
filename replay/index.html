@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>RuntimeLens · Checkout investigation</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f5f6;color:#14283b;font:16px/1.5 system-ui,sans-serif}header{background:#112639;color:white}nav,main{width:min(1120px,92%);margin:auto}nav,.flex,.tabs,button,h2{display:flex;align-items:center;gap:12px}nav{height:68px}nav strong{font-size:21px;letter-spacing:-.8px}.sep{height:22px;border-left:1px solid #5d7080;margin:0 7px}.sub{color:#c2d4df}nav span:last-child{margin-left:auto;font-size:14px;color:#90efd6}main{padding:36px 0}h1{font-size:clamp(30px,4vw,44px);line-height:1.11;letter-spacing:-1.7px;margin:8px 0 12px}p{margin:0 0 18px;color:#4a6172}h2{font-size:19px;letter-spacing:-.45px;margin:0 0 14px}.tag,code,td,.small{font:14px/1.5 ui-monospace,monospace}.tag{color:#087160;letter-spacing:1.3px;font-weight:700;font-size:13px;text-transform:uppercase}.tabs{border-bottom:1px solid #cbd6dc;margin:22px 0 20px;gap:22px}button{cursor:pointer;font:600 15px system-ui;border:none;background:none;color:#526779;padding:12px 0;justify-content:center}.tabs button{border-bottom:3px solid transparent}.tabs button[aria-pressed=true]{color:#006858;border-color:#008975}.wrap{display:grid;grid-template-columns: .92fr 1.3fr;gap:20px}section{background:white;border:1px solid #d5dfe4;border-radius:13px;padding:24px}section p{font-size:15px}.trace{background:#112639;color:#b9cddd;border-radius:8px;padding:16px;font:14px/1.8 monospace;margin-bottom:20px}.trace b{color:#ff987e}.trace span{color:#76e5c7}.go{padding:13px 16px;background:#006e5e;color:white;border-radius:7px;width:100%;margin-top:16px}.go:hover{background:#005548}.go:disabled{opacity:.5}label{display:inline-flex;align-items:center;background:#f1f5f6;padding:7px 10px;border:1px solid #e1e9ec;border-radius:6px;cursor:pointer}input{accent-color:#007461;width:16px;height:16px;margin:0 8px 0 0}.fields{display:flex;flex-wrap:wrap;gap:7px}table{width:100%;text-align:right;border-collapse:collapse}th,td{border-bottom:1px solid #e4eaed;padding:10px 4px}th{font-size:14px;color:#526779}th:first-child,td:first-child{text-align:left}td:nth-child(2){color:#a33b20;font-weight:700}td:last-child{color:#006857}.note{border-left:4px solid #008775;padding:14px 17px;margin-top:20px;background:#e9f7f3}.note p{margin:4px 0;color:#254f4c}.flex{justify-content:space-between}.small{color:#586e7a}footer{font-size:14px;margin-top:20px;color:#536a79}#reset{font-size:14px;color:#006858;padding:0}button:focus-visible{outline:3px solid #f09743}button:hover{text-decoration:underline}.flex h2{margin:0}.flex{margin-bottom:14px}
+@media(max-width:800px){.wrap{grid-template-columns:1fr}.sep,.sub{display:none}section{padding:17px}nav span:last-child{font-size:13px}.tabs{gap:16px}main{padding-top:23px}td,.small,code{font-size:13px}}
+</style>
+<header><nav><svg width="32" height="32" viewBox="0 0 32 32" fill="none" stroke="#75ead0" stroke-width="2.6"><circle cx="13" cy="13" r="10.5"/><path d="m21 21 9 9M6 14h4l3-6 3 10 2-4h3"/></svg><strong>RuntimeLens</strong><span class="sep"></span><span class="sub">Incident lab</span><span>Synthetic replay</span></nav></header>
+<main><div class="tag">Checkout service &nbsp; / &nbsp; Python 3.12</div><h1>Why did checkout fail?</h1>
+<p>Two requests returned the same error. Compare each with a successful retry and test the cache hypothesis.</p>
+<div class="tabs"><button id="a" aria-pressed="true">Failure A</button><button id="b" aria-pressed="false">Failure B</button><button id="reset" style="margin-left:auto">Reset</button></div>
+<div class="wrap">
+<section><h2>Choose what to inspect</h2>
+<div class="trace"><span>POST</span> /checkout &nbsp; <b>HTTP 500</b><br>pricing() &nbsp;·&nbsp; return event<br>Outcome &nbsp; rejected</div>
+<p>Start with the price calculation. Include both revision fields to check whether the cached policy was current.</p>
+<div class="fields" id="fields"></div>
+<button class="go" id="run">Compare selected fields</button>
+</section>
+<section aria-live="polite"><div class="flex"><h2>Snapshot comparison</h2><span class="small" id="count"></span></div>
+<table><thead><tr><th>Local variable</th><th>Failed</th><th>Successful</th></tr></thead><tbody id="rows"></tbody></table>
+<div class="note"><strong id="finding"></strong><p id="why"></p></div></section>
+</div>
+<footer>Recorded from a local CPython probe using fictional orders. Amounts are in INR. This replay runs entirely in your browser. No production access or model calls.</footer>
+</main>
+<script>
+const samples={
+  "stale": {
+    "status": 500,
+    "values": {
+      "active_rev": 2,
+      "cached_rev": 1,
+      "discount": 750,
+      "net": -250,
+      "total": 500
+    }
+  },
+  "bad_rule": {
+    "status": 500,
+    "values": {
+      "active_rev": 2,
+      "cached_rev": 2,
+      "discount": 750,
+      "net": -250,
+      "total": 500
+    }
+  },
+  "fresh": {
+    "status": 200,
+    "values": {
+      "active_rev": 2,
+      "cached_rev": 2,
+      "discount": 50,
+      "net": 450,
+      "total": 500
+    }
+  }
+}
+;
+const by=id=>document.getElementById(id),keys=['total','discount','net','cached_rev','active_rev'];
+let current='stale';
+function setup(){
+ by('fields').innerHTML=keys.map((k,i)=>'<label><input type="checkbox" '+(i<3?'checked':'')+' value="'+k+'"><code>'+k+'</code></label>').join('');
+ by('fields').onchange=()=>{by('run').disabled=!sel().length;by('count').textContent='Selection changed';by('rows').innerHTML='';by('finding').textContent='Ready to compare';by('why').textContent='Choose at least one field, then compare the two samples.'};
+ by('run').disabled=false;choose('stale')
+}
+const sel=()=>Array.from(document.querySelectorAll('input:checked'),x=>x.value);
+function choose(s){
+ current=s;by('a').setAttribute('aria-pressed',s==='stale');by('b').setAttribute('aria-pressed',s==='bad_rule');render()
+}
+function render(){
+ const f=sel(),v=samples[current].values,w=samples.fresh.values;
+ by('rows').innerHTML=f.map(k=>'<tr><td>'+k+'</td><td>'+v[k]+'</td><td>'+w[k]+'</td></tr>').join('');
+ by('count').textContent=f.length+' of 5 fields';
+ const rev=f.includes('active_rev')&&f.includes('cached_rev'),math=keys.slice(0,3).every(x=>f.includes(x));
+ by('finding').textContent=rev?(v.cached_rev===v.active_rev?'The revisions match':'The cached policy is older'):(math?'The discount exceeds the total':'Evidence is incomplete');
+ by('why').textContent=(math?'500 − 750 = −250. ':'')+(rev?(v.cached_rev===v.active_rev?'A revision mismatch cannot explain failure B. Inspect the discount rule for revision 2.':'Revision 1 was served while 2 was active. Check the cache write and invalidation history before blaming a missed update.'):(f.length?'The cache hypothesis is still open. Select both revision fields and compare again.':'Select at least one field.'));
+}
+by('a').onclick=()=>choose('stale');by('b').onclick=()=>choose('bad_rule');by('run').onclick=render;by('reset').onclick=setup;setup();
+</script></html>

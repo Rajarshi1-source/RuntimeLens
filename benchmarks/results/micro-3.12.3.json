@@ -1,0 +1,22 @@
+{
+  "python": "3.12.3",
+  "arch": "x86_64",
+  "calls_per_block": 100000,
+  "blocks": 15,
+  "median_ns_per_call": {
+    "no_sdk": 148.3,
+    "idle": 148.8,
+    "gated_bystander": 148.3,
+    "always_on_bystander": 969.6
+  },
+  "min_ns_per_call": {
+    "no_sdk": 146.1,
+    "idle": 147.3,
+    "gated_bystander": 146.9,
+    "always_on_bystander": 962.5
+  },
+  "matching_request_us": {
+    "p50": 15.319,
+    "p99": 38.944
+  }
+}

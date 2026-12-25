@@ -1,0 +1,50 @@
+# What was tested
+
+Run on 23 December 2026 in a two-core x86-64 Linux container. Raw output is in `benchmarks/results/`.
+
+| Check | Result |
+| --- | --- |
+| Full suite, CPython 3.14.6 | 66 passed |
+| Same suite, 3.13.18 and 3.12.3 | 64 passed, 2 skipped (PEP 768 attach needs 3.14; the correlation test ran on 3.14 only) |
+| 100 threads race for 3 slots, PostgreSQL 18.7 | Exactly slots 1, 2, 3 granted |
+| 4 workers, 2 control plane replicas, 60 matching requests | Exactly 3 snapshots disclosed, no worker restarted |
+| 6 workers, 1 failing request | Captured on whichever worker got it |
+| 500 overlapping requests, 499 of them another user failing on the same line | Only the target user's request captured |
+| Hostile control plane, five forged offers | All refused in the worker |
+| Kill switch while every control plane call hangs | Probe disarmed in under 1 s |
+| Attach to a plain process | 0.09 to 0.10 s over five runs. Slowest health check meanwhile 3.6 to 35.3 ms |
+| SLO guard with Prometheus 3.17.0 | Left the probe alone at a steady 10% error ratio, revoked it after a jump to 50% |
+| One trace id in Loki 3.7.11, Tempo 3.1.2, evidence and span event | Found in all four. Captured values in neither Loki nor Tempo |
+| Diagnosis gate, 200 synthetic incidents | 200 correct including 80 correct abstentions, exposure 7 of 23 points |
+
+## Overhead
+
+Nanoseconds per call of the target function, median of 15 randomised blocks of 100,000 calls (`micro-*.json`).
+
+| Condition | 3.14.6 | 3.13.18 | 3.12.3 |
+| --- | ---: | ---: | ---: |
+| No SDK | 113.7 | 127.1 | 148.3 |
+| SDK idle | 113.8 | 126.2 | 148.8 |
+| Probe armed, bystander, entry gating | 114.0 | 126.8 | 148.3 |
+| Probe armed, bystander, always on | 820.7 | 930.8 | 969.6 |
+
+The whole matching path (enter, switch on, call, capture four fields, switch off) took 12.4 µs at p50 and 36.6 µs at p99 on 3.14.6.
+
+CPU microseconds per whole request, in process, bystanders only, median of 10 fresh processes (`asgi-*.json`).
+
+| Condition | One core | Two cores |
+| --- | ---: | ---: |
+| No SDK | 167.6 | 166.0 |
+| SDK idle | 169.4 | 170.2 |
+| Probe armed, entry gating | 176.3 | 179.7 |
+| Probe armed, always on | 175.7 | 177.9 |
+
+Over HTTP at 300 requests/s, three runs disagreed about the sign of the difference (`http-run1.json` to `http-run3.json`). The HTTP p99 cost is not established. Runs 1 and 2 predate the background thread fix; run 3 predates only the middleware shortcut for bystanders. The plan's section 19 tells the full story.
+
+## Control plane capacity
+
+One replica on one core, 500 distinct workers polling (`sync-capacity.json`): p99 6.8 ms at 400 polls/s, 39.7 ms at 500, 121 ms at 600.
+
+## Not run
+
+Docker images, Compose, kind and GitHub Actions have never been executed: the container had no Docker daemon. Compose passed `docker compose config`, and the manifests passed kubeconform for Kubernetes 1.37. Grafana was not started, though its queries parse in promtool. No language model was called. The pinned CPython 3.14.11 image was not used; tests ran on 3.14.6.

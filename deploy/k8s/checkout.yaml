@@ -1,0 +1,35 @@
+apiVersion: v1
+kind: Service
+metadata: {name: checkout}
+spec:
+  selector: {app: checkout}
+  ports: [{port: 8000}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: checkout}
+spec:
+  replicas: 3
+  selector: {matchLabels: {app: checkout}}
+  template:
+    metadata: {labels: {app: checkout}}
+    spec:
+      automountServiceAccountToken: false
+      securityContext: {runAsNonRoot: true, runAsUser: 10001, fsGroup: 10001, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: app
+          image: runtimelens
+          imagePullPolicy: IfNotPresent
+          command: [uvicorn, "demo.checkout:app", --host, 0.0.0.0, --port, "8000", --no-access-log]
+          ports: [{containerPort: 8000}]
+          env:
+            - {name: RL_MODE, value: sdk}
+            - {name: RL_URL, value: "http://control-plane:8080"}
+            - {name: RL_POLICY, value: /config/policy.json}
+            - {name: RL_WORKLOAD_TOKEN, valueFrom: {secretKeyRef: {name: rl-workload, key: token}}}
+            - {name: RL_RELEASE, value: v2.4.1}   # CI sets this to the image digest
+          volumeMounts: [{name: config, mountPath: /config, readOnly: true}, {name: tmp, mountPath: /tmp}]
+          securityContext: {readOnlyRootFilesystem: true, allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+          readinessProbe: {httpGet: {path: /healthz, port: 8000}, periodSeconds: 5}
+          resources: {requests: {cpu: 100m, memory: 128Mi}, limits: {memory: 256Mi}}
+      volumes: [{name: config, secret: {secretName: rl-policy}}, {name: tmp, emptyDir: {}}]

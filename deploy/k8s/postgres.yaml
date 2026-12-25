@@ -1,0 +1,36 @@
+# Lab database: one pod, no backups. Use a managed PostgreSQL 18 with failover for anything real.
+apiVersion: v1
+kind: Service
+metadata: {name: db}
+spec:
+  selector: {app: db}
+  ports: [{port: 5432}]
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: {name: db}
+spec:
+  serviceName: db
+  replicas: 1
+  selector: {matchLabels: {app: db}}
+  template:
+    metadata: {labels: {app: db}}
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: postgres
+          image: postgres:18.7
+          ports: [{containerPort: 5432}]
+          env:
+            - {name: POSTGRES_PASSWORD, valueFrom: {secretKeyRef: {name: rl-db, key: password}}}
+            - {name: RL_DB_PASSWORD, valueFrom: {secretKeyRef: {name: rl-db, key: password}}}
+          volumeMounts:
+            - {name: schema, mountPath: /schema/schema.sql, subPath: schema.sql}
+            - {name: schema, mountPath: /docker-entrypoint-initdb.d/init.sh, subPath: init-db.sh}
+            - {name: data, mountPath: /var/lib/postgresql}
+          readinessProbe: {exec: {command: [psql, -U, postgres, -c, "select 1 from tenant"]}, periodSeconds: 3}
+          resources: {requests: {cpu: 100m, memory: 256Mi}, limits: {memory: 512Mi}}
+      volumes: [{name: schema, configMap: {name: schema}}]
+  volumeClaimTemplates:
+    - metadata: {name: data}
+      spec: {accessModes: [ReadWriteOnce], resources: {requests: {storage: 1Gi}}}

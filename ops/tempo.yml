@@ -1,0 +1,8 @@
+# Single-binary lab configuration. Not for production.
+server: {http_listen_port: 3200, grpc_listen_port: 9096}
+distributor:
+  receivers:
+    otlp: {protocols: {http: {endpoint: "0.0.0.0:4318"}}}
+storage:
+  trace: {backend: local, local: {path: /tmp/tempo/blocks}, wal: {path: /tmp/tempo/wal}}
+usage_report: {reporting_enabled: false}

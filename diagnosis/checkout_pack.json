@@ -1,0 +1,8 @@
+[
+  {"id": "stale_cache", "claim": "The cached discount was computed under an older policy revision",
+   "tests": ["cached_rev != active_rev"]},
+  {"id": "bad_rule", "claim": "The current policy grants a discount above its own cap",
+   "tests": ["cached_rev == active_rev and cached_currency == order.currency and discount > rule_cap"]},
+  {"id": "currency_mismatch", "claim": "The cached discount is in another currency",
+   "tests": ["cached_currency != order.currency"]}
+]

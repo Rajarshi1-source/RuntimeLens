@@ -1,0 +1,83 @@
+# python rl.py init && docker compose --env-file .rl/lab.env up -d --build
+# Add the telemetry stack with: --profile observe
+name: runtimelens
+x-app: &app
+  build: .
+  image: runtimelens:lab
+  user: "${RL_UID:?run python rl.py init first}"
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  restart: unless-stopped
+x-checkout: &checkout
+  <<: *app
+  command: [uvicorn, "demo.checkout:app", --host, 0.0.0.0, --port, "8000", --no-access-log]
+  environment: &checkout-env
+    RL_MODE: sdk
+    RL_POLICY: /config/policy.json
+    RL_URL: http://control-plane:8080
+    RL_WORKLOAD_TOKEN: ${RL_WORKLOAD_TOKEN}
+    RL_SUBJECT_SALT: ${RL_SUBJECT_SALT}
+    OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+  volumes: ["./.rl/policy.json:/config/policy.json:ro"]
+  healthcheck: &health
+    test: [CMD, python, -c, "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/healthz', timeout=2)"]
+    interval: 5s
+    retries: 10
+services:
+  db:
+    image: postgres:18.7
+    environment: {POSTGRES_PASSWORD: "${RL_DB_PASSWORD}", RL_DB_PASSWORD: "${RL_DB_PASSWORD}"}
+    volumes:
+      - ./deploy/init-db.sh:/docker-entrypoint-initdb.d/init.sh:ro
+      - ./control_plane/schema.sql:/schema/schema.sql:ro
+      - db:/var/lib/postgresql
+    healthcheck: {test: [CMD-SHELL, "psql -U postgres -c 'select 1 from tenant'"], interval: 2s, retries: 30}
+  control-plane:
+    <<: *app
+    environment:
+      RL_DSN: postgresql://rl_app:${RL_DB_PASSWORD}@db:5432/postgres
+      RL_PRINCIPALS: /config/principals.json
+      RL_PROMETHEUS_URL: ${RL_PROMETHEUS_URL:-}
+    volumes: ["./.rl/principals.json:/config/principals.json:ro"]     # the reviewer key is never mounted
+    ports: ["127.0.0.1:8080:8080"]
+    depends_on: {db: {condition: service_healthy}}
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request as u; u.urlopen('http://127.0.0.1:8080/readyz', timeout=2)"]
+      interval: 5s
+      retries: 10
+  checkout-a:
+    <<: *checkout
+    ports: ["127.0.0.1:8001:8000"]
+  checkout-b:
+    <<: *checkout
+    ports: ["127.0.0.1:8002:8000"]
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    profiles: [observe]
+    volumes: ["./ops/prometheus.yml:/etc/prometheus/prometheus.yml:ro", "./ops/rules.yml:/etc/prometheus/rules.yml:ro"]
+    ports: ["127.0.0.1:9090:9090"]
+  collector:
+    image: otel/opentelemetry-collector-contrib:0.167.0
+    profiles: [observe]
+    command: ["--config=/etc/collector.yml"]
+    volumes: ["./ops/collector.yml:/etc/collector.yml:ro"]
+  loki:
+    image: grafana/loki:3.7.11
+    profiles: [observe]
+    command: ["-config.file=/etc/loki.yml"]
+    volumes: ["./ops/loki.yml:/etc/loki.yml:ro"]
+  tempo:
+    image: grafana/tempo:3.1.2
+    profiles: [observe]
+    command: ["-target=all", "-config.file=/etc/tempo.yml"]
+    volumes: ["./ops/tempo.yml:/etc/tempo.yml:ro"]
+    tmpfs: [/tmp]
+  grafana:
+    image: grafana/grafana:13.4.1
+    profiles: [observe]
+    environment: {GF_SECURITY_ADMIN_PASSWORD: "${RL_GRAFANA_PASSWORD}"}
+    volumes: ["./ops/grafana/provisioning:/etc/grafana/provisioning:ro", "./ops/grafana/dashboards:/dashboards:ro"]
+    ports: ["127.0.0.1:3000:3000"]
+volumes: {db: {}}

@@ -1,0 +1,35 @@
+{
+  "python": "3.14.6",
+  "cores": 2,
+  "requests_per_sample": 15000,
+  "samples": 10,
+  "unit": "CPU microseconds per request",
+  "median": {
+    "no_sdk": 166.01,
+    "idle": 170.17,
+    "armed_gated": 179.7,
+    "armed_always_on": 177.88
+  },
+  "quartiles": {
+    "no_sdk": [
+      165.21,
+      166.01,
+      167.37
+    ],
+    "idle": [
+      168.78,
+      170.17,
+      171.62
+    ],
+    "armed_gated": [
+      178.41,
+      179.7,
+      181.03
+    ],
+    "armed_always_on": [
+      177.06,
+      177.88,
+      179.92
+    ]
+  }
+}

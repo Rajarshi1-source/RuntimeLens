@@ -1,0 +1,85 @@
+name: ci
+on:
+  pull_request:
+  push: {branches: [main]}
+  workflow_dispatch:
+permissions: {contents: read}
+concurrency: {group: "ci-${{ github.ref }}", cancel-in-progress: true}
+env:
+  RL_TEST_OWNER_DSN: postgresql://postgres:ci@127.0.0.1:5432/postgres
+  RL_TEST_APP_DSN: postgresql://rl_app:ci@127.0.0.1:5432/postgres
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    strategy: {fail-fast: false, matrix: {python: ["3.12", "3.13", "3.14"]}}
+    services:
+      postgres:
+        image: postgres:18.7
+        env: {POSTGRES_PASSWORD: ci}
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U postgres" --health-interval 2s --health-retries 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: {python-version: "${{ matrix.python }}", cache: pip}
+      - run: pip install -r requirements.txt
+      - run: |
+          psql "$RL_TEST_OWNER_DSN" -v ON_ERROR_STOP=1 -f control_plane/schema.sql
+          psql "$RL_TEST_OWNER_DSN" -c "ALTER ROLE rl_app PASSWORD 'ci'"
+      - name: Allow PEP 768 attach between sibling processes on this runner
+        run: echo 0 | sudo tee /proc/sys/kernel/yama/ptrace_scope
+      - run: python -m pytest
+      - name: Diagnosis quality gate
+        run: python -m diagnosis.evals
+  compose:
+    needs: test
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: {python-version: "3.14", cache: pip}
+      - run: pip install -r requirements.txt && python rl.py init && make up && make demo
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with: {image-ref: "runtimelens:lab", severity: "CRITICAL,HIGH", ignore-unfixed: true, exit-code: "1"}
+  kind:
+    needs: test
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: {python-version: "3.14", cache: pip}
+      - uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
+        with: {version: v0.33.0, cluster_name: lens}
+      - run: pip install -r requirements.txt && python rl.py init && deploy/kind-up.sh
+      - run: |
+          kubectl -n runtimelens port-forward svc/control-plane 8080:8080 &
+          kubectl -n runtimelens port-forward deploy/checkout 8001:8000 &
+          sleep 3
+          tests/smoke.sh
+  release-replay:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: [compose, kind]
+    environment: public-replay          # protect this environment with a required reviewer
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - name: Publish the static replay only
+        env: {HUB: "${{ vars.DOCKERHUB_USER }}", TOKEN: "${{ secrets.DOCKERHUB_TOKEN }}"}
+        run: |
+          echo "$TOKEN" | docker login -u "$HUB" --password-stdin
+          tag="$HUB/runtimelens-replay:$GITHUB_SHA"
+          docker build -t "$tag" replay && docker push "$tag"
+          echo "IMAGE=$(docker inspect --format '{{index .RepoDigests 0}}' "$tag")" >> "$GITHUB_ENV"
+          docker logout
+      - name: Switch the EC2 host to the new digest
+        env: {SSH_KEY: "${{ secrets.REPLAY_SSH_KEY }}", HOST_KEY: "${{ secrets.REPLAY_KNOWN_HOSTS }}", HOST: "${{ vars.REPLAY_HOST }}"}
+        run: |
+          set -eu; umask 077; mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519
+          printf '%s\n' "$HOST_KEY" > ~/.ssh/known_hosts
+          [[ "$IMAGE" =~ ^[a-z0-9_-]+/runtimelens-replay@sha256:[0-9a-f]{64}$ ]]
+          ssh -o StrictHostKeyChecking=yes "replay@$HOST" "$IMAGE"
