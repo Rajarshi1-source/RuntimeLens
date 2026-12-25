@@ -22,8 +22,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: {persist-credentials: false}
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with: {python-version: "${{ matrix.python }}", cache: pip}
-      - run: pip install -r requirements.txt
+        with: {python-version: "${{ matrix.python }}", cache: pip, cache-dependency-path: "requirements*.txt"}
+      - run: pip install -r requirements-dev.txt
       - run: |
           psql "$RL_TEST_OWNER_DSN" -v ON_ERROR_STOP=1 -f control_plane/schema.sql
           psql "$RL_TEST_OWNER_DSN" -c "ALTER ROLE rl_app PASSWORD 'ci'"
@@ -32,6 +32,24 @@ jobs:
       - run: python -m pytest
       - name: Diagnosis quality gate
         run: python -m diagnosis.evals
+  telemetry:                            # the tests that skip without real servers; here a skip is a failure
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:18.7
+        env: {POSTGRES_PASSWORD: ci}
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U postgres" --health-interval 2s --health-retries 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: {python-version: "3.14", cache: pip, cache-dependency-path: "requirements*.txt"}
+      - run: pip install -r requirements-dev.txt
+      - run: |
+          psql "$RL_TEST_OWNER_DSN" -v ON_ERROR_STOP=1 -f control_plane/schema.sql
+          psql "$RL_TEST_OWNER_DSN" -c "ALTER ROLE rl_app PASSWORD 'ci'"
+      - run: make telemetry
   compose:
     needs: test
     runs-on: ubuntu-24.04
@@ -39,8 +57,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: {persist-credentials: false}
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with: {python-version: "3.14", cache: pip}
-      - run: pip install -r requirements.txt && python rl.py init && make up && make demo
+        with: {python-version: "3.14", cache: pip, cache-dependency-path: "requirements*.txt"}
+      - run: pip install -r requirements-dev.txt && python rl.py init && make up && make demo
+      - name: The same stack with telemetry, checked through Grafana
+        run: make observe && make demo-observe
       - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with: {image-ref: "runtimelens:lab", severity: "CRITICAL,HIGH", ignore-unfixed: true, exit-code: "1"}
   kind:
@@ -50,18 +70,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: {persist-credentials: false}
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with: {python-version: "3.14", cache: pip}
+        with: {python-version: "3.14", cache: pip, cache-dependency-path: "requirements*.txt"}
       - uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
         with: {version: v0.33.0, cluster_name: lens}
-      - run: pip install -r requirements.txt && python rl.py init && deploy/kind-up.sh
+      - run: pip install -r requirements-dev.txt && python rl.py init && deploy/kind-up.sh
       - run: |
           kubectl -n runtimelens port-forward svc/control-plane 8080:8080 &
           kubectl -n runtimelens port-forward deploy/checkout 8001:8000 &
           sleep 3
-          tests/smoke.sh
+          SLO_GUARD=1 LOGS="kubectl -n runtimelens logs -l app=checkout --tail=-1" tests/smoke.sh
+          deploy/kind-check.sh
   release-replay:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
-    needs: [compose, kind]
+    needs: [telemetry, compose, kind]
     environment: public-replay          # protect this environment with a required reviewer
     runs-on: ubuntu-24.04
     steps:
