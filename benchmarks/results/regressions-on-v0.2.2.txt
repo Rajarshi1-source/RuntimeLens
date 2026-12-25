@@ -1,0 +1,25 @@
+New Phase 2 tests on v0.2.2 code, 25 December 2026
+
+FAILED tests/test_delivery.py::test_init_on_windows_stops_before_writing_keys
+FAILED tests/test_delivery.py::test_smoke_without_a_lab_stops_at_once - subpr...
+FAILED tests/test_delivery.py::test_the_gate_fails_on_a_planted_regression - ...
+FAILED tests/test_delivery.py::test_the_image_does_not_install_test_or_operator_tools
+FAILED tests/test_delivery.py::test_a_skipped_test_fails_the_run_when_skips_are_not_allowed
+5 failed in 10.23s
+
+Alert rules and SLO guard, old queries, real Prometheus 3.17.0
+Processing test file: /rules_test.yml
+  FAILED:
+    expr: "rl:errors:ratio5m", time: 1h20m,
+        exp: {__name__="rl:errors:ratio5m"} 0E+00
+        got: nil
+
+
+promtool exit 1
+E           assert None == 0.0 ± 0.05
+E             
+E             comparison failed
+E             Obtained: None
+E             Expected: 0.0 ± 0.05
+FAILED tests/test_end_to_end.py::test_slo_guard_with_real_prometheus[0.0] - a...
+1 failed, 1 passed, 10 deselected in 64.16s (0:01:04)
