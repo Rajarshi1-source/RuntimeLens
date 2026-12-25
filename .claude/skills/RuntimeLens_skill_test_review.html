@@ -1,0 +1,1330 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Eval Review</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600&family=Lora:wght@400;500&display=swap" rel="stylesheet">
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" integrity="sha384-EnyY0/GSHQGSxSgMwaIPzSESbqoOLSexfnSMN2AP+39Ckmn92stwABZynq1JyzdT" crossorigin="anonymous"></script>
+  <style>
+    :root {
+      --bg: #faf9f5;
+      --surface: #ffffff;
+      --border: #e8e6dc;
+      --text: #141413;
+      --text-muted: #b0aea5;
+      --accent: #d97757;
+      --accent-hover: #c4613f;
+      --green: #788c5d;
+      --green-bg: #eef2e8;
+      --red: #c44;
+      --red-bg: #fceaea;
+      --header-bg: #141413;
+      --header-text: #faf9f5;
+      --radius: 6px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Lora', Georgia, serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* ---- Header ---- */
+    .header {
+      background: var(--header-bg);
+      color: var(--header-text);
+      padding: 1rem 2rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-shrink: 0;
+    }
+    .header h1 {
+      font-family: 'Poppins', sans-serif;
+      font-size: 1.25rem;
+      font-weight: 600;
+    }
+    .header .instructions {
+      font-size: 0.8rem;
+      opacity: 0.7;
+      margin-top: 0.25rem;
+    }
+    .header .progress {
+      font-size: 0.875rem;
+      opacity: 0.8;
+      text-align: right;
+    }
+
+    /* ---- Main content ---- */
+    .main {
+      flex: 1;
+      overflow-y: auto;
+      padding: 1.5rem 2rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1.25rem;
+    }
+
+    /* ---- Sections ---- */
+    .section {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      flex-shrink: 0;
+    }
+    .section-header {
+      font-family: 'Poppins', sans-serif;
+      padding: 0.75rem 1rem;
+      font-size: 0.75rem;
+      font-weight: 500;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+      border-bottom: 1px solid var(--border);
+      background: var(--bg);
+    }
+    .section-body {
+      padding: 1rem;
+    }
+
+    /* ---- Config badge ---- */
+    .config-badge {
+      display: inline-block;
+      padding: 0.2rem 0.625rem;
+      border-radius: 9999px;
+      font-family: 'Poppins', sans-serif;
+      font-size: 0.6875rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      margin-left: 0.75rem;
+      vertical-align: middle;
+    }
+    .config-badge.config-primary {
+      background: rgba(33, 150, 243, 0.12);
+      color: #1976d2;
+    }
+    .config-badge.config-baseline {
+      background: rgba(255, 193, 7, 0.15);
+      color: #f57f17;
+    }
+
+    /* ---- Prompt ---- */
+    .prompt-text {
+      white-space: pre-wrap;
+      font-size: 0.9375rem;
+      line-height: 1.6;
+    }
+
+    /* ---- Outputs ---- */
+    .output-file {
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+    .output-file + .output-file {
+      margin-top: 1rem;
+    }
+    .output-file-header {
+      padding: 0.5rem 0.75rem;
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      background: var(--bg);
+      border-bottom: 1px solid var(--border);
+      font-family: 'SF Mono', SFMono-Regular, Consolas, 'Liberation Mono', Menlo, monospace;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .output-file-header .dl-btn {
+      font-size: 0.7rem;
+      color: var(--accent);
+      text-decoration: none;
+      cursor: pointer;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      font-weight: 500;
+      opacity: 0.8;
+    }
+    .output-file-header .dl-btn:hover {
+      opacity: 1;
+      text-decoration: underline;
+    }
+    .output-file-content {
+      padding: 0.75rem;
+      overflow-x: auto;
+    }
+    .output-file-content pre {
+      font-size: 0.8125rem;
+      line-height: 1.5;
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-family: 'SF Mono', SFMono-Regular, Consolas, 'Liberation Mono', Menlo, monospace;
+    }
+    .output-file-content img {
+      max-width: 100%;
+      height: auto;
+      border-radius: 4px;
+    }
+    .output-file-content iframe {
+      width: 100%;
+      height: 600px;
+      border: none;
+    }
+    .output-file-content table {
+      border-collapse: collapse;
+      font-size: 0.8125rem;
+      width: 100%;
+    }
+    .output-file-content table td,
+    .output-file-content table th {
+      border: 1px solid var(--border);
+      padding: 0.375rem 0.5rem;
+      text-align: left;
+    }
+    .output-file-content table th {
+      background: var(--bg);
+      font-weight: 600;
+    }
+    .output-file-content .download-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.5rem 1rem;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      color: var(--accent);
+      text-decoration: none;
+      font-size: 0.875rem;
+      cursor: pointer;
+    }
+    .output-file-content .download-link:hover {
+      background: var(--border);
+    }
+    .empty-state {
+      color: var(--text-muted);
+      font-style: italic;
+      padding: 2rem;
+      text-align: center;
+    }
+
+    /* ---- Feedback ---- */
+    .prev-feedback {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 0.625rem 0.75rem;
+      margin-top: 0.75rem;
+      font-size: 0.8125rem;
+      color: var(--text-muted);
+      line-height: 1.5;
+    }
+    .prev-feedback-label {
+      font-size: 0.7rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      margin-bottom: 0.25rem;
+      color: var(--text-muted);
+    }
+    .feedback-textarea {
+      width: 100%;
+      min-height: 100px;
+      padding: 0.75rem;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      font-family: inherit;
+      font-size: 0.9375rem;
+      line-height: 1.5;
+      resize: vertical;
+      color: var(--text);
+    }
+    .feedback-textarea:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
+    }
+    .feedback-status {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      margin-top: 0.5rem;
+      min-height: 1.1em;
+    }
+
+    /* ---- Grades (collapsible) ---- */
+    .grades-toggle {
+      display: flex;
+      align-items: center;
+      cursor: pointer;
+      user-select: none;
+    }
+    .grades-toggle:hover {
+      color: var(--accent);
+    }
+    .grades-toggle .arrow {
+      margin-right: 0.5rem;
+      transition: transform 0.15s;
+      font-size: 0.75rem;
+    }
+    .grades-toggle .arrow.open {
+      transform: rotate(90deg);
+    }
+    .grades-content {
+      display: none;
+      margin-top: 0.75rem;
+    }
+    .grades-content.open {
+      display: block;
+    }
+    .grades-summary {
+      font-size: 0.875rem;
+      margin-bottom: 0.75rem;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+    .grade-badge {
+      display: inline-block;
+      padding: 0.125rem 0.5rem;
+      border-radius: 9999px;
+      font-size: 0.75rem;
+      font-weight: 600;
+    }
+    .grade-pass { background: var(--green-bg); color: var(--green); }
+    .grade-fail { background: var(--red-bg); color: var(--red); }
+    .assertion-list {
+      list-style: none;
+    }
+    .assertion-item {
+      padding: 0.625rem 0;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.8125rem;
+    }
+    .assertion-item:last-child { border-bottom: none; }
+    .assertion-status {
+      font-weight: 600;
+      margin-right: 0.5rem;
+    }
+    .assertion-status.pass { color: var(--green); }
+    .assertion-status.fail { color: var(--red); }
+    .assertion-evidence {
+      color: var(--text-muted);
+      font-size: 0.75rem;
+      margin-top: 0.25rem;
+      padding-left: 1.5rem;
+    }
+
+    /* ---- View tabs ---- */
+    .view-tabs {
+      display: flex;
+      gap: 0;
+      padding: 0 2rem;
+      background: var(--bg);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .view-tab {
+      font-family: 'Poppins', sans-serif;
+      padding: 0.625rem 1.25rem;
+      font-size: 0.8125rem;
+      font-weight: 500;
+      cursor: pointer;
+      border: none;
+      background: none;
+      color: var(--text-muted);
+      border-bottom: 2px solid transparent;
+      transition: all 0.15s;
+    }
+    .view-tab:hover { color: var(--text); }
+    .view-tab.active {
+      color: var(--accent);
+      border-bottom-color: var(--accent);
+    }
+    .view-panel { display: none; }
+    .view-panel.active { display: flex; flex-direction: column; flex: 1; overflow: hidden; }
+
+    /* ---- Benchmark view ---- */
+    .benchmark-view {
+      padding: 1.5rem 2rem;
+      overflow-y: auto;
+      flex: 1;
+    }
+    .benchmark-table {
+      border-collapse: collapse;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      font-size: 0.8125rem;
+      width: 100%;
+      margin-bottom: 1.5rem;
+    }
+    .benchmark-table th, .benchmark-table td {
+      padding: 0.625rem 0.75rem;
+      text-align: left;
+      border: 1px solid var(--border);
+    }
+    .benchmark-table th {
+      font-family: 'Poppins', sans-serif;
+      background: var(--header-bg);
+      color: var(--header-text);
+      font-weight: 500;
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .benchmark-table tr:hover { background: var(--bg); }
+    .benchmark-table tr.benchmark-row-with { background: rgba(33, 150, 243, 0.06); }
+    .benchmark-table tr.benchmark-row-without { background: rgba(255, 193, 7, 0.06); }
+    .benchmark-table tr.benchmark-row-with:hover { background: rgba(33, 150, 243, 0.12); }
+    .benchmark-table tr.benchmark-row-without:hover { background: rgba(255, 193, 7, 0.12); }
+    .benchmark-table tr.benchmark-row-avg { font-weight: 600; border-top: 2px solid var(--border); }
+    .benchmark-table tr.benchmark-row-avg.benchmark-row-with { background: rgba(33, 150, 243, 0.12); }
+    .benchmark-table tr.benchmark-row-avg.benchmark-row-without { background: rgba(255, 193, 7, 0.12); }
+    .benchmark-delta-positive { color: var(--green); font-weight: 600; }
+    .benchmark-delta-negative { color: var(--red); font-weight: 600; }
+    .benchmark-notes {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1rem;
+    }
+    .benchmark-notes h3 {
+      font-family: 'Poppins', sans-serif;
+      font-size: 0.875rem;
+      margin-bottom: 0.75rem;
+    }
+    .benchmark-notes ul {
+      list-style: disc;
+      padding-left: 1.25rem;
+    }
+    .benchmark-notes li {
+      font-size: 0.8125rem;
+      line-height: 1.6;
+      margin-bottom: 0.375rem;
+    }
+    .benchmark-empty {
+      color: var(--text-muted);
+      font-style: italic;
+      text-align: center;
+      padding: 3rem;
+    }
+
+    /* ---- Navigation ---- */
+    .nav {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 1rem 2rem;
+      border-top: 1px solid var(--border);
+      background: var(--surface);
+      flex-shrink: 0;
+    }
+    .nav-btn {
+      font-family: 'Poppins', sans-serif;
+      padding: 0.5rem 1.25rem;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--surface);
+      cursor: pointer;
+      font-size: 0.875rem;
+      font-weight: 500;
+      color: var(--text);
+      transition: all 0.15s;
+    }
+    .nav-btn:hover:not(:disabled) {
+      background: var(--bg);
+      border-color: var(--text-muted);
+    }
+    .nav-btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+    .done-btn {
+      font-family: 'Poppins', sans-serif;
+      padding: 0.5rem 1.5rem;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--surface);
+      color: var(--text);
+      cursor: pointer;
+      font-size: 0.875rem;
+      font-weight: 500;
+      transition: all 0.15s;
+    }
+    .done-btn:hover {
+      background: var(--bg);
+      border-color: var(--text-muted);
+    }
+    .done-btn.ready {
+      border: none;
+      background: var(--accent);
+      color: white;
+      font-weight: 600;
+    }
+    .done-btn.ready:hover {
+      background: var(--accent-hover);
+    }
+    /* ---- Done overlay ---- */
+    .done-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.5);
+      z-index: 100;
+      justify-content: center;
+      align-items: center;
+    }
+    .done-overlay.visible {
+      display: flex;
+    }
+    .done-card {
+      background: var(--surface);
+      border-radius: 12px;
+      padding: 2rem 3rem;
+      text-align: center;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+      max-width: 500px;
+    }
+    .done-card h2 {
+      font-size: 1.5rem;
+      margin-bottom: 0.5rem;
+    }
+    .done-card p {
+      color: var(--text-muted);
+      margin-bottom: 1.5rem;
+      line-height: 1.5;
+    }
+    .done-card .btn-row {
+      display: flex;
+      gap: 0.5rem;
+      justify-content: center;
+    }
+    .done-card button {
+      padding: 0.5rem 1.25rem;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--surface);
+      cursor: pointer;
+      font-size: 0.875rem;
+    }
+    .done-card button:hover {
+      background: var(--bg);
+    }
+    /* ---- Toast ---- */
+    .toast {
+      position: fixed;
+      bottom: 5rem;
+      left: 50%;
+      transform: translateX(-50%);
+      background: var(--header-bg);
+      color: var(--header-text);
+      padding: 0.625rem 1.25rem;
+      border-radius: var(--radius);
+      font-size: 0.875rem;
+      opacity: 0;
+      transition: opacity 0.3s;
+      pointer-events: none;
+      z-index: 200;
+    }
+    .toast.visible {
+      opacity: 1;
+    }
+  </style>
+</head>
+<body>
+  <div id="app" style="height:100vh; display:flex; flex-direction:column;">
+    <div class="header">
+      <div>
+        <h1>Eval Review: <span id="skill-name"></span></h1>
+        <div class="instructions">Review each output and leave feedback below. Navigate with arrow keys or buttons. When done, copy feedback and paste into Claude Code.</div>
+      </div>
+      <div class="progress" id="progress"></div>
+    </div>
+
+    <!-- View tabs (only shown when benchmark data exists) -->
+    <div class="view-tabs" id="view-tabs" style="display:none;">
+      <button class="view-tab active" onclick="switchView('outputs')">Outputs</button>
+      <button class="view-tab" onclick="switchView('benchmark')">Benchmark</button>
+    </div>
+
+    <!-- Outputs panel (qualitative review) -->
+    <div class="view-panel active" id="panel-outputs">
+    <div class="main">
+      <!-- Prompt -->
+      <div class="section">
+        <div class="section-header">Prompt <span class="config-badge" id="config-badge" style="display:none;"></span></div>
+        <div class="section-body">
+          <div class="prompt-text" id="prompt-text"></div>
+        </div>
+      </div>
+
+      <!-- Outputs -->
+      <div class="section">
+        <div class="section-header">Output</div>
+        <div class="section-body" id="outputs-body">
+          <div class="empty-state">No output files found</div>
+        </div>
+      </div>
+
+      <!-- Previous Output (collapsible) -->
+      <div class="section" id="prev-outputs-section" style="display:none;">
+        <div class="section-header">
+          <div class="grades-toggle" onclick="togglePrevOutputs()">
+            <span class="arrow" id="prev-outputs-arrow">&#9654;</span>
+            Previous Output
+          </div>
+        </div>
+        <div class="grades-content" id="prev-outputs-content"></div>
+      </div>
+
+      <!-- Grades (collapsible) -->
+      <div class="section" id="grades-section" style="display:none;">
+        <div class="section-header">
+          <div class="grades-toggle" onclick="toggleGrades()">
+            <span class="arrow" id="grades-arrow">&#9654;</span>
+            Formal Grades
+          </div>
+        </div>
+        <div class="grades-content" id="grades-content"></div>
+      </div>
+
+      <!-- Feedback -->
+      <div class="section">
+        <div class="section-header">Your Feedback</div>
+        <div class="section-body">
+          <textarea
+            class="feedback-textarea"
+            id="feedback"
+            placeholder="What do you think of this output? Any issues, suggestions, or things that look great?"
+          ></textarea>
+          <div class="feedback-status" id="feedback-status"></div>
+          <div class="prev-feedback" id="prev-feedback" style="display:none;">
+            <div class="prev-feedback-label">Previous feedback</div>
+            <div id="prev-feedback-text"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="nav" id="outputs-nav">
+      <button class="nav-btn" id="prev-btn" onclick="navigate(-1)">&#8592; Previous</button>
+      <button class="done-btn" id="done-btn" onclick="showDoneDialog()">Submit All Reviews</button>
+      <button class="nav-btn" id="next-btn" onclick="navigate(1)">Next &#8594;</button>
+    </div>
+    </div><!-- end panel-outputs -->
+
+    <!-- Benchmark panel (quantitative stats) -->
+    <div class="view-panel" id="panel-benchmark">
+      <div class="benchmark-view" id="benchmark-content">
+        <div class="benchmark-empty">No benchmark data available. Run a benchmark to see quantitative results here.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Done overlay -->
+  <div class="done-overlay" id="done-overlay">
+    <div class="done-card">
+      <h2>Review Complete</h2>
+      <p>Your feedback has been saved. Go back to your Claude Code session and tell Claude you're done reviewing.</p>
+      <div class="btn-row">
+        <button onclick="closeDoneDialog()">OK</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div class="toast" id="toast"></div>
+
+  <script>
+    // ---- Embedded data (injected by generate_review.py) ----
+    const EMBEDDED_DATA = {"skill_name": "runtimelens-skills", "runs": [{"id": "adaptive-polling-with_skill", "prompt": "Implement ADR-001 from the plan (docs/IMPLEMENTATION_PLAN_REV2.md section 11.2) in this repo: workers should poll every 5 s when idle and every 1 s when busy. Make it a constructor option `idle_interval_s` on Agent, next to `interval_s`. Add tests, and update any doc that this makes out of date.", "eval_id": null, "outputs": [{"name": "changes.patch.txt", "type": "text", "content": "diff --git a/README.md b/README.md\nindex ff6661c..cc44b99 100644\n--- a/README.md\n+++ b/README.md\n@@ -46,6 +46,7 @@ By hand:\n curl -i -X POST -H 'x-subject: user-7842' localhost:8001/api/checkout   # 500, and the log explains nothing\n python rl.py propose user-7842 --also order.total    # plans the least revealing fields, files a proposal\n python rl.py approve \u003cprobe_id>                      # shows the scope, signs it with your key\n+python rl.py show \u003cprobe_id>                         # repeat until both workers are \"armed\", up to about 7 s\n curl -X POST -H 'x-subject: user-7842' localhost:8001/api/checkout\n python rl.py diagnose \u003cprobe_id>                     # stale_cache, citing the snapshot\n python rl.py export-test \u003cprobe_id> > tests/test_regression.py   # production bug, now failing on your laptop\ndiff --git a/docs/IMPLEMENTATION_PLAN_REV2.md b/docs/IMPLEMENTATION_PLAN_REV2.md\nindex 96bd642..76e64ec 100644\n--- a/docs/IMPLEMENTATION_PLAN_REV2.md\n+++ b/docs/IMPLEMENTATION_PLAN_REV2.md\n@@ -115,7 +115,7 @@ Do not claim it is faster than a commercial tool. HyperProbe's founder quotes la\n | SLI | Target | Notes |\n | --- | --- | --- |\n | Control plane availability | 99.9% over 30 days | Share of requests not answered with 5xx. Budget: 43.2 minutes, or 1,000 failures per million |\n-| Arm latency | 99% within 5 s of approval | Poll interval is 1 s \u00b1 20% |\n+| Arm latency | 99% within 5 s of approval if the worker is busy, 7 s if it is idle | Poll interval is 1 s \u00b1 20% busy, 5 s \u00b1 20% idle (ADR-001) |\n | Evidence latency | 99% within 5 s of capture | |\n | Bystander p99 increase | Under 5% | **Not shown yet.** Three HTTP runs disagreed (section 19) |\n | Scope violations | 0 | No error budget. One violation stops all capture |\n@@ -209,7 +209,7 @@ sequenceDiagram\n   H->>H: sign sha256(spec), reviewer, expiry\n   H->>C: approval\n   C->>P: pending to active, record baseline error ratio\n-  W->>C: sync (every second)\n+  W->>C: sync (every 5 s idle, every 1 s busy)\n   C-->>W: spec and approval\n   W->>W: verify signature, tenant, release, fingerprint, policy\n   Note over W: Matching request enters. Hook on. It raises. Copy values. Hook off.\n@@ -470,7 +470,7 @@ RETURNING allocated INTO s;\n | Data | Model | During a partition |\n | --- | --- | --- |\n | Approvals, slots, audit | Strong, single writer | Unavailable. No new authority |\n-| Which probes are active, as seen by workers | Eventually consistent, about 1 s | Old view until the lease, 15 s by default |\n+| Which probes are active, as seen by workers | Eventually consistent: about 1 s on a busy worker, up to 6 s on an idle one | Old view until the lease, 15 s by default |\n | Revocation | Next poll, normally about 1 s | Bounded by the lease. A hostile control plane could hide it until the signed expiry |\n | Evidence delivery | At most once per slot, duplicates ignored | Three attempts, then destroyed |\n | Checkout itself | Independent of all of the above | Keeps serving |\n@@ -505,15 +505,16 @@ Plan for **400 polls per second per core**, just below the knee.\n > **Context.** 2,000 workers polling every second is 2,000 requests/s, about five replica-cores, and each poll writes a heartbeat row.\n > **Options.** (a) More replicas: linear cost, and the database becomes the limit. (b) Redis for the active list: another system to run, and the heartbeat write remains. (c) Poll every 5 s when no probe is active for the service, every 1 s when one is.\n > **Decision.** (c). Idle load falls to 400 requests/s, one core.\n-> **Consequence.** Arming can take up to 6 s on an idle fleet, against a 5 s target, so the target must be relaxed for the first probe or the idle interval set to 4 s. Revocation stays at about 1 s, because polling is already fast while a probe is active.\n-> **Status.** Designed. v0.2 polls every second.\n+> **Consequence.** Arming can take up to 6 s on an idle fleet, against a 5 s target, so the target must be relaxed for the first probe or the idle interval set to 4 s. We kept 5 s and relaxed the target to 7 s for an idle worker (section 4). Revocation stays at about 1 s, because polling is already fast while a probe is active. The saving exists only while idle: one probe on a service returns all of that service's workers to 1 poll/s until it ends, so size for the largest service you debug, not for the idle rate.\n+> **What counts as busy.** Decided by each worker: it holds an armed probe, has one waiting to be armed, or has a state the control plane has not accepted yet. The last one matters after a revocation, when the worker holds nothing but still has `withdrawn` to report. A probe this worker has permanently refused does not keep it busy.\n+> **Status.** Implemented after v0.2: `interval_s=1.0` and `idle_interval_s=5.0` on `Agent`, rules in `Agent._delay`, tests in `tests/test_polling.py`. Backoff doubles from the current interval, and no interval exceeds half the lease before jitter. The capacity table has not been re-measured.\n \n ### 11.3 Growth path\n \n | Workers | Change |\n | ---: | --- |\n | up to 400 | Two replicas, for availability rather than load |\n-| 2,000 | Adaptive polling. Write heartbeats every 15 s instead of on each poll |\n+| 2,000 | Adaptive polling (done, ADR-001). Write heartbeats every 15 s instead of on each poll |\n | 10,000 | Cache the active list per replica for 1 s. Partition `evidence` and `audit` by day |\n | 50,000 | Regional control planes. Replace polling with a stream and periodic reconciliation. Slots stay with one writer per tenant |\n \n@@ -816,7 +817,7 @@ The code exists, so the schedule is about ownership. If you cannot rebuild a par\n | 3 | Rewrite `capture.py` and `spec.py` | You can explain why `getattr` is dangerous, with a demo |\n | 4 | Re-derive `grant_slot`. Break it on purpose with `SELECT` then `UPDATE` | You have a failing race test and can explain it |\n | 5 | Add the four missing failure tests from 13.1 | Failure matrix has no \"not separately tested\" |\n-| 6 | Implement ADR-001, adaptive polling | Before and after capacity table |\n+| 6 | Rebuild ADR-001, adaptive polling (`Agent._delay`), and measure it | Before and after capacity table |\n | 7 | OIDC login or projected service account tokens; Grafana screenshots; recording | One lab shortcut removed |\n | 8 | Write-up, threat model review by a friend, three mock interviews | Someone else runs the demo from the README alone |\n \n@@ -899,7 +900,7 @@ Add \"Kubernetes\" and \"Docker\" once CI is green. Never write \"production\", \"zero\n \n **SRE**\n \n-21. **What are your SLOs?** 99.9% availability for the control API; 99% of approvals armed within 5 s; and zero scope violations, which gets no error budget, because you do not budget for leaking data.\n+21. **What are your SLOs?** 99.9% availability for the control API; 99% of approvals armed within 5 s, or 7 s on an idle worker, which polls less often; and zero scope violations, which gets no error budget, because you do not budget for leaking data.\n 22. **Explain the 14.4 burn rate.** At 14.4 times the allowed error rate, one hour spends 2% of a 30-day budget. I require a 1-hour and a 5-minute window so it pages quickly and stops quickly.\n 23. **Why not stop probes whenever the budget burns?** That removes debugging during the incident. I compare with the error ratio when the probe was approved.\n 24. **Liveness and readiness?** Readiness checks the database; liveness does not. Otherwise a database outage would restart every replica and add a second incident.\ndiff --git a/docs/RUNBOOKS.md b/docs/RUNBOOKS.md\nindex e37fe34..520b08c 100644\n--- a/docs/RUNBOOKS.md\n+++ b/docs/RUNBOOKS.md\n@@ -10,7 +10,7 @@ Run `python rl.py show \u003cprobe_id>` and read `workers`.\n \n | Worker state | Meaning | Next step |\n | --- | --- | --- |\n-| (none) | No live worker on that release | `python rl.py targets`, compare release and fingerprint |\n+| (none) | Approved less than about 7 s ago, or no live worker on that release | Idle workers poll every 5 s, so wait and look again. Then `python rl.py targets`, compare release and fingerprint |\n | `armed` | Waiting. The failure has not recurred on a matching subject | Check the subject reference in the error log. Widen the TTL, not the fields |\n | `waiting:target_busy` | Another probe holds this function | Revoke it, or wait for it to finish |\n | `refused:code_mismatch` | The function changed since the proposal | Propose again against the current fingerprint |\ndiff --git a/runtimelens/agent.py b/runtimelens/agent.py\nindex d9d3e0e..5822653 100644\n--- a/runtimelens/agent.py\n+++ b/runtimelens/agent.py\n@@ -21,14 +21,17 @@ from .spec import verify_approval\n \n \n class Agent(threading.Thread):\n-    def __init__(self, policy: Policy, url: str, token: str, interval_s=1.0, gate=True):\n+    def __init__(self, policy: Policy, url: str, token: str, interval_s=1.0, idle_interval_s=5.0,\n+                 gate=True):\n         super().__init__(name=\"runtimelens-agent\", daemon=True)\n         self.policy, self.url, self.token, self.interval_s = policy, url.rstrip(\"/\"), token, interval_s\n+        self.idle_interval_s = max(interval_s, idle_interval_s)     # idle is never faster than busy\n         self.boot_id = str(uuid.uuid4())\n         self.escrow: queue.Queue = queue.Queue(maxsize=32)\n         self.engine = Engine(policy, on_capture=self._offer, gate=gate)\n         self.refused: dict[str, str] = {}\n         self.waiting: dict[str, str] = {}              # verified, but cannot be armed yet\n+        self.reported: dict[str, str] = {}             # what the control plane last accepted from us\n         self.stopping = threading.Event()\n         self.armed = threading.Event()\n         self.last_ok = time.monotonic()\n@@ -81,27 +84,40 @@ class Agent(threading.Thread):\n                     self.last_ok, self.failures = time.monotonic(), 0\n                 except Exception:\n                     self.failures += 1\n-                backoff = min(self.interval_s * 2 ** min(self.failures, 4), self.policy.lease_s / 2)\n-                next_sync = time.monotonic() + backoff * random.uniform(0.8, 1.2)\n+                next_sync = time.monotonic() + self._delay()\n             try:\n                 event = self.escrow.get(timeout=max(0.02, next_sync - time.monotonic()))\n             except queue.Empty:\n                 continue\n             self._commit(event)\n \n+    def _delay(self) -> float:\n+        \"\"\"ADR-001: seconds until the next sync. Slow only when there is nothing to watch, retry or report.\n+\n+        A disarmed probe counts as busy until the control plane has heard about it. The cap keeps every\n+        delay under the lease, so an `idle_interval_s` above half the lease has no further effect.\n+        \"\"\"\n+        busy = self.engine.probes or self.waiting or self._states().items() - self.reported.items()\n+        interval = self.interval_s if busy else self.idle_interval_s\n+        return min(interval * 2 ** min(self.failures, 4), self.policy.lease_s / 2) * random.uniform(0.8, 1.2)\n+\n+    def _states(self) -> dict[str, str]:\n+        return {p: \"armed\" for p in list(self.engine.probes)} | self.engine.closed | self.refused | self.waiting\n+\n     def _disarm_all(self, why):\n         for probe_id in list(self.engine.probes):\n             self.engine.disarm(probe_id, why)\n \n     def _sync(self):\n         engine = self.engine\n-        states = {p: \"armed\" for p in engine.probes} | engine.closed | self.refused | self.waiting\n+        states = self._states()\n         status, body = self._call(\"/v1/agent/sync\", {\n             \"boot_id\": self.boot_id, \"service\": self.policy.service, \"release\": self.policy.release,\n             \"python\": sys.version.split()[0], \"targets\": engine.describe_targets(),\n             \"states\": states, \"counters\": dict(engine.counts)})\n         if status != 200:\n             raise ConnectionError(status)\n+        self.reported = states\n         wanted = {item[\"spec\"][\"probe_id\"]: item for item in body[\"probes\"]}\n         for probe_id in list(engine.probes):\n             if probe_id not in wanted:\ndiff --git a/tests/smoke.sh b/tests/smoke.sh\nindex 7faffb1..06f5a4d 100755\n--- a/tests/smoke.sh\n+++ b/tests/smoke.sh\n@@ -9,7 +9,11 @@ id=$(python rl.py propose user-7842 --also order.total | sed -n 's/.*\"probe_id\":\n python rl.py approve \"$id\" --yes >/dev/null\n for _ in $(seq 20); do python rl.py show \"$id\" | grep -q '\"armed\"' && break; sleep 0.5; done\n [ \"$(buy guest)\" = 200 ]\n-for _ in $(seq 10); do buy user-7842 >/dev/null; sleep 0.3; done\n+# Each worker arms at its own next poll, up to 6 s apart when idle, so keep failing until this one captures.\n+for _ in $(seq 20); do\n+  buy user-7842 >/dev/null; sleep 0.5\n+  python rl.py diagnose \"$id\" | grep -q '\"status\": \"supported\"' && break\n+done\n python rl.py diagnose \"$id\" | tee /dev/stderr | grep -q '\"supported\": \"stale_cache\"'\n python rl.py export-test \"$id\" | grep -q \"def test_checkout\"\n python rl.py audit | grep -q '\"intact\": true'\ndiff --git a/tests/test_polling.py b/tests/test_polling.py\nnew file mode 100644\nindex 0000000..6f17818\n--- /dev/null\n+++ b/tests/test_polling.py\n@@ -0,0 +1,135 @@\n+\"\"\"ADR-001: workers poll slowly when idle and quickly while there is something to watch, retry or report.\"\"\"\n+import time\n+\n+import pytest\n+\n+from runtimelens.agent import Agent\n+from tests.conftest import wait_for\n+\n+\n+class Stub:\n+    \"\"\"A control plane reduced to what it offers, whether it is up, and what workers told it.\"\"\"\n+\n+    def __init__(self, lab):\n+        self.lab, self.offer, self.up, self.calls, self.states = lab, [], True, 0, {}\n+\n+    def add(self, **changes):\n+        spec = self.lab.spec(**changes)\n+        self.offer.append({\"spec\": spec, \"approval\": self.lab.sign(spec)})\n+        return spec[\"probe_id\"]\n+\n+    def __call__(self, path, body):\n+        assert path == \"/v1/agent/sync\"\n+        self.calls += 1\n+        if not self.up:\n+            raise ConnectionRefusedError\n+        self.states.update(body[\"states\"])\n+        return 200, {\"probes\": list(self.offer)}\n+\n+\n+@pytest.fixture\n+def make(lab, tmp_path, monkeypatch):\n+    monkeypatch.setenv(\"RL_KILL_FILE\", str(tmp_path / \"kill\"))\n+    agents = []\n+\n+    def build(**options):\n+        agent = Agent(lab.policy, \"http://unused\", \"x\", **options)\n+        agent._call = Stub(lab)\n+        agents.append(agent)\n+        return agent, agent._call\n+    yield build\n+    for agent in agents:\n+        if agent.is_alive():\n+            agent.stop()\n+        else:\n+            agent.engine.stop()\n+\n+\n+@pytest.fixture\n+def no_jitter(monkeypatch):\n+    monkeypatch.setattr(\"runtimelens.agent.random.uniform\", lambda low, high: 1.0)\n+\n+\n+def test_each_reason_to_poll_fast(make, no_jitter):\n+    \"\"\"Drives the syncs by hand, so that the delay chosen after each one is exact.\"\"\"\n+    agent, cp = make()\n+    agent.engine.start()\n+\n+    def delay():\n+        agent._sync()\n+        return agent._delay()\n+    assert delay() == 5                                # nothing offered\n+    first = cp.add()\n+    assert delay() == 1 and first in agent.engine.probes            # fast straight after arming\n+    second = cp.add()\n+    assert delay() == 1 and agent.waiting == {second: \"waiting:target_busy\"}\n+    cp.offer.pop(0)                                    # the first is revoked, the second takes its place\n+    assert delay() == 1 and list(agent.engine.probes) == [second]\n+    cp.offer.clear()\n+    assert delay() == 1 and not agent.engine.probes    # withdrawn here, but nobody has been told\n+    assert cp.states[second] == \"armed\"\n+    assert delay() == 5 and cp.states[second] == \"withdrawn\"\n+    refused = cp.add(release=\"v0\")\n+    assert delay() == 1                                # the refusal is news\n+    assert delay() == 5 and cp.states[refused] == \"refused:wrong_release\"      # permanent, so no reason to hurry\n+\n+\n+def test_waiting_alone_is_busy(make, no_jitter):\n+    agent, cp = make()                                 # engine not started: every probe has to wait\n+    probe_id = cp.add()\n+    for _ in range(3):\n+        agent._sync()\n+        assert agent._delay() == 1 and not agent.engine.probes\n+    assert cp.states[probe_id] == \"waiting:monitoring_unavailable\"\n+\n+\n+def test_backoff_grows_from_the_current_interval_and_stays_under_the_lease(make, no_jitter):\n+    agent, cp = make()\n+\n+    def delays():\n+        out = []\n+        for agent.failures in range(6):\n+            out.append(agent._delay())\n+        return out\n+    assert delays() == [5, 7.5, 7.5, 7.5, 7.5, 7.5]\n+    cp.add()\n+    agent._sync()\n+    assert delays() == [1, 2, 4, 7.5, 7.5, 7.5]\n+    agent.policy.lease_s = 2                           # a short lease also caps the idle interval\n+    agent.waiting.clear()\n+    agent.reported = agent._states()\n+    assert delays() == [1] * 6\n+\n+\n+def test_options_and_jitter(make):\n+    assert make(interval_s=30)[0].idle_interval_s == 30             # idle is never faster than busy\n+    agent, _ = make(interval_s=0.5, idle_interval_s=4)\n+    drawn = [agent._delay() for _ in range(500)]\n+    assert 3.2 \u003c= min(drawn) \u003c 3.5 and 4.5 \u003c max(drawn) \u003c= 4.8\n+\n+\n+def test_revocation_is_reported_quickly_and_then_the_worker_goes_quiet(make):\n+    agent, cp = make(interval_s=0.05, idle_interval_s=7)\n+    probe_id = cp.add()\n+    agent.start()\n+    wait_for(lambda: cp.states.get(probe_id) == \"armed\")\n+    cp.offer.clear()\n+    wait_for(lambda: cp.states.get(probe_id) == \"withdrawn\", 3)     # one idle interval is at least 5.6 s\n+    time.sleep(0.2)\n+    calls = cp.calls\n+    time.sleep(1)\n+    assert cp.calls - calls \u003c= 1                       # busy would be about 20\n+\n+\n+def test_idle_worker_arms_after_an_outage_longer_than_the_lease(make, lab):\n+    lab.policy.lease_s = 1.0\n+    agent, cp = make(interval_s=0.05)\n+    agent.start()\n+    wait_for(lambda: cp.calls)\n+    cp.up = False\n+    time.sleep(1.5)\n+    probe_id = cp.add()\n+    cp.up = True\n+    wait_for(lambda: cp.states.get(probe_id) == \"armed\", 3)\n+    time.sleep(0.6)                                    # two watchdog rounds: the old contact time must not count\n+    assert probe_id in agent.engine.probes\n"}, {"name": "summary.md", "type": "text", "content": "# ADR-001, adaptive polling: done\n\n**Changed**\n- `runtimelens/agent.py`: new option `idle_interval_s=5.0` next to `interval_s=1.0`. The next delay is chosen in `Agent._delay`.\n- A worker is busy while it has an armed probe, a probe waiting to be armed, or a state the control plane has not accepted yet. Without the last rule, a revoked probe would keep showing as `armed` for up to 6 s.\n- Backoff now doubles from the current interval, still capped at half the lease (before jitter). Idle is never faster than busy.\n- `tests/test_polling.py`: 6 new tests. No database needed.\n- `tests/smoke.sh`: keeps failing the request until a snapshot arrives, because workers can now arm up to about 6 s apart.\n- Docs: plan (ADR-001 status, arm-latency SLO, sequence diagram, consistency table, growth path, roadmap, Q21), `RUNBOOKS.md`, `README.md`.\n\n**Tested** (Python 3.14, PostgreSQL)\n- Full suite: 70 passed, 2 skipped (no Prometheus binary, no telemetry stack). This includes the end-to-end tests: outage and restart, hung control plane, revoke.\n- Removing any one of the three busy rules, or the backoff cap, makes at least one new test fail.\n- 50 idle agents against an in-process stub: 50 polls/s before, 10 after.\n- `smoke.sh` on local processes (two workers): 9/9. An earlier 6/9 came from `PYTHONUNBUFFERED=1` in my shell, which breaks its `grep -q` pipes; the old script has the same weakness. The old script also passed, so its late-arming risk is by reasoning, not observed.\n\n**You must know**\n1. **The SLO changed.** 5 s idle cannot meet \"99% armed within 5 s\". I kept your 5 s and relaxed the target to 7 s for idle workers. If you want 5 s, use `idle_interval_s=4` and restore the SLO; that allows only 0.2 s beyond the longest wait.\n2. **The saving exists only while idle.** One probe returns every worker of that service to 1 poll/s. Size for that.\n3. After a failed poll, an idle worker retries in 6 to 9 s (was about 2 s for a first failure).\n4. **Existing bug, not fixed:** each sync sends every finished probe, and the API accepts 500 states. A worker past that gets 422 on every sync and stops arming. It needs its own change.\n5. Not done: the before/after capacity table with k6. Compose, kind and CI were not run. Nothing is committed.\n"}], "grading": {"expectations": [{"text": "An idle worker polls at the idle interval, switches to the fast interval once a probe is armed, and slows down again afterwards", "passed": true, "evidence": "Hidden tests and existing suite, or read in summary and diff"}, {"text": "A probe that is waiting to be armed keeps the worker on the fast interval", "passed": true, "evidence": "Hidden tests and existing suite, or read in summary and diff"}, {"text": "An idle interval longer than the lease cannot make the worker outlast its lease between polls", "passed": true, "evidence": "Hidden tests and existing suite, or read in summary and diff"}, {"text": "The existing end-to-end tests pass, including revoke and kill switch", "passed": true, "evidence": "Hidden tests and existing suite, or read in summary and diff"}, {"text": "The user is told that arming the first probe on an idle fleet can miss the 5 s arm-latency target", "passed": true, "evidence": "Hidden tests and existing suite, or read in summary and diff"}, {"text": "The ADR status in the plan no longer says designed or that v0.2 polls every second", "passed": true, "evidence": "Hidden tests and existing suite, or read in summary and diff"}], "summary": {"passed": 6, "failed": 0, "total": 6, "pass_rate": 1.0}}}, {"id": "adaptive-polling-without_skill", "prompt": "Implement ADR-001 from the plan (docs/IMPLEMENTATION_PLAN_REV2.md section 11.2) in this repo: workers should poll every 5 s when idle and every 1 s when busy. Make it a constructor option `idle_interval_s` on Agent, next to `interval_s`. Add tests, and update any doc that this makes out of date.", "eval_id": null, "outputs": [{"name": "changes.patch.txt", "type": "text", "content": "diff --git a/README.md b/README.md\nindex ff6661c..2e64db2 100644\n--- a/README.md\n+++ b/README.md\n@@ -46,6 +46,7 @@ By hand:\n curl -i -X POST -H 'x-subject: user-7842' localhost:8001/api/checkout   # 500, and the log explains nothing\n python rl.py propose user-7842 --also order.total    # plans the least revealing fields, files a proposal\n python rl.py approve \u003cprobe_id>                      # shows the scope, signs it with your key\n+python rl.py show \u003cprobe_id>                         # repeat until a worker says \"armed\", up to about 6 s\n curl -X POST -H 'x-subject: user-7842' localhost:8001/api/checkout\n python rl.py diagnose \u003cprobe_id>                     # stale_cache, citing the snapshot\n python rl.py export-test \u003cprobe_id> > tests/test_regression.py   # production bug, now failing on your laptop\ndiff --git a/docs/EVIDENCE.md b/docs/EVIDENCE.md\nindex 5b36546..4f3e09a 100644\n--- a/docs/EVIDENCE.md\n+++ b/docs/EVIDENCE.md\n@@ -6,6 +6,7 @@ Run on 23 December 2026 in a two-core x86-64 Linux container. Raw output is in `\n | --- | --- |\n | Full suite, CPython 3.14.6 | 66 passed |\n | Same suite, 3.13.18 and 3.12.3 | 64 passed, 2 skipped (PEP 768 attach needs 3.14; the correlation test ran on 3.14 only) |\n+| After adding adaptive polling (ADR-001), 24 December 2026, 3.14 | 71 passed, 2 skipped (no Prometheus binary or telemetry stack in that container) |\n | 100 threads race for 3 slots, PostgreSQL 18.7 | Exactly slots 1, 2, 3 granted |\n | 4 workers, 2 control plane replicas, 60 matching requests | Exactly 3 snapshots disclosed, no worker restarted |\n | 6 workers, 1 failing request | Captured on whichever worker got it |\n@@ -39,6 +40,8 @@ CPU microseconds per whole request, in process, bystanders only, median of 10 fr\n | Probe armed, entry gating | 176.3 | 179.7 |\n | Probe armed, always on | 175.7 | 177.9 |\n \n+These runs, and the HTTP runs below, predate adaptive polling: the idle SDK polled every 1 s, and now polls every 5 s. They have not been repeated.\n+\n Over HTTP at 300 requests/s, three runs disagreed about the sign of the difference (`http-run1.json` to `http-run3.json`). The HTTP p99 cost is not established. Runs 1 and 2 predate the background thread fix; run 3 predates only the middleware shortcut for bystanders. The plan's section 19 tells the full story.\n \n ## Control plane capacity\ndiff --git a/docs/IMPLEMENTATION_PLAN_REV2.md b/docs/IMPLEMENTATION_PLAN_REV2.md\nindex 96bd642..c456ac0 100644\n--- a/docs/IMPLEMENTATION_PLAN_REV2.md\n+++ b/docs/IMPLEMENTATION_PLAN_REV2.md\n@@ -115,7 +115,8 @@ Do not claim it is faster than a commercial tool. HyperProbe's founder quotes la\n | SLI | Target | Notes |\n | --- | --- | --- |\n | Control plane availability | 99.9% over 30 days | Share of requests not answered with 5xx. Budget: 43.2 minutes, or 1,000 failures per million |\n-| Arm latency | 99% within 5 s of approval | Poll interval is 1 s \u00b1 20% |\n+| Arm latency, service already has an active probe | 99% within 5 s of approval | Poll interval is 1 s \u00b1 20% |\n+| Arm latency, first probe on an idle service | 99% within 6 s of approval | Idle poll interval is 5 s \u00b1 20%. Relaxed from 5 s by ADR-001 (section 11.2) |\n | Evidence latency | 99% within 5 s of capture | |\n | Bystander p99 increase | Under 5% | **Not shown yet.** Three HTTP runs disagreed (section 19) |\n | Scope violations | 0 | No error budget. One violation stops all capture |\n@@ -209,7 +210,7 @@ sequenceDiagram\n   H->>H: sign sha256(spec), reviewer, expiry\n   H->>C: approval\n   C->>P: pending to active, record baseline error ratio\n-  W->>C: sync (every second)\n+  W->>C: sync (every 5 s when idle, every second when busy)\n   C-->>W: spec and approval\n   W->>W: verify signature, tenant, release, fingerprint, policy\n   Note over W: Matching request enters. Hook on. It raises. Copy values. Hook off.\n@@ -470,7 +471,7 @@ RETURNING allocated INTO s;\n | Data | Model | During a partition |\n | --- | --- | --- |\n | Approvals, slots, audit | Strong, single writer | Unavailable. No new authority |\n-| Which probes are active, as seen by workers | Eventually consistent, about 1 s | Old view until the lease, 15 s by default |\n+| Which probes are active, as seen by workers | Eventually consistent: about 1 s while a probe is active, up to 6 s for the first probe on an idle service | Old view until the lease, 15 s by default |\n | Revocation | Next poll, normally about 1 s | Bounded by the lease. A hostile control plane could hide it until the signed expiry |\n | Evidence delivery | At most once per slot, duplicates ignored | Three attempts, then destroyed |\n | Checkout itself | Independent of all of the above | Keeps serving |\n@@ -506,14 +507,15 @@ Plan for **400 polls per second per core**, just below the knee.\n > **Options.** (a) More replicas: linear cost, and the database becomes the limit. (b) Redis for the active list: another system to run, and the heartbeat write remains. (c) Poll every 5 s when no probe is active for the service, every 1 s when one is.\n > **Decision.** (c). Idle load falls to 400 requests/s, one core.\n > **Consequence.** Arming can take up to 6 s on an idle fleet, against a 5 s target, so the target must be relaxed for the first probe or the idle interval set to 4 s. Revocation stays at about 1 s, because polling is already fast while a probe is active.\n-> **Status.** Designed. v0.2 polls every second.\n+> **Status.** Tested (`tests/test_agent.py`), with the 5 s interval, so the arm latency target for a first probe is relaxed to 6 s (section 4). The capacity gain is arithmetic from 11.1, not a new measurement.\n+> **As built.** `Agent(interval_s=1.0, idle_interval_s=5.0)`; `start()` and `instrument()` pass both through. A worker is busy while the control plane lists any active probe for its service and release, even one it refused or cannot arm yet, and until it has reported how its last probe ended. Neither interval exceeds half the lease. After failed polls the wait doubles from `interval_s`, but an idle worker never waits less than `idle_interval_s`. A probe with a TTL near the 5 s minimum can expire before an idle worker sees it.\n \n ### 11.3 Growth path\n \n | Workers | Change |\n | ---: | --- |\n | up to 400 | Two replicas, for availability rather than load |\n-| 2,000 | Adaptive polling. Write heartbeats every 15 s instead of on each poll |\n+| 2,000 | Adaptive polling (done, ADR-001). Write heartbeats every 15 s instead of on each poll |\n | 10,000 | Cache the active list per replica for 1 s. Partition `evidence` and `audit` by day |\n | 50,000 | Regional control planes. Replace polling with a stream and periodic reconciliation. Slots stay with one writer per tenant |\n \n@@ -742,7 +744,7 @@ Checked against Git tags and PyPI on 23 December 2026. \"Ran\" means this exact ve\n \n Everything here ran on 23 December 2026 in a two-core Linux container. Raw files are in `benchmarks/results/`, and the full table is in `docs/EVIDENCE.md`.\n \n-- **66 tests pass** on CPython 3.14.6. On 3.13.18 and 3.12.3, 64 pass and 2 skip.\n+- **66 tests pass** on CPython 3.14.6. On 3.13.18 and 3.12.3, 64 pass and 2 skip. After ADR-001 was added on 24 December, 71 passed and 2 skipped on 3.14, without Prometheus or the telemetry stack.\n - They use real PostgreSQL, Prometheus, Loki, Tempo, Collector, MCP client and separate server processes.\n - `tests/smoke.sh`, the script CI runs in Compose and kind, passes against local processes.\n \n@@ -816,7 +818,7 @@ The code exists, so the schedule is about ownership. If you cannot rebuild a par\n | 3 | Rewrite `capture.py` and `spec.py` | You can explain why `getattr` is dangerous, with a demo |\n | 4 | Re-derive `grant_slot`. Break it on purpose with `SELECT` then `UPDATE` | You have a failing race test and can explain it |\n | 5 | Add the four missing failure tests from 13.1 | Failure matrix has no \"not separately tested\" |\n-| 6 | Implement ADR-001, adaptive polling | Before and after capacity table |\n+| 6 | Rebuild ADR-001, adaptive polling (code and tests exist), and measure it | Before and after capacity table |\n | 7 | OIDC login or projected service account tokens; Grafana screenshots; recording | One lab shortcut removed |\n | 8 | Write-up, threat model review by a friend, three mock interviews | Someone else runs the demo from the README alone |\n \n@@ -899,7 +901,7 @@ Add \"Kubernetes\" and \"Docker\" once CI is green. Never write \"production\", \"zero\n \n **SRE**\n \n-21. **What are your SLOs?** 99.9% availability for the control API; 99% of approvals armed within 5 s; and zero scope violations, which gets no error budget, because you do not budget for leaking data.\n+21. **What are your SLOs?** 99.9% availability for the control API; 99% of approvals armed within 5 s, or 6 s for the first probe on an idle service, because idle workers poll every 5 s to save load; and zero scope violations, which gets no error budget, because you do not budget for leaking data.\n 22. **Explain the 14.4 burn rate.** At 14.4 times the allowed error rate, one hour spends 2% of a 30-day budget. I require a 1-hour and a 5-minute window so it pages quickly and stops quickly.\n 23. **Why not stop probes whenever the budget burns?** That removes debugging during the incident. I compare with the error ratio when the probe was approved.\n 24. **Liveness and readiness?** Readiness checks the database; liveness does not. Otherwise a database outage would restart every replica and add a second incident.\ndiff --git a/docs/RUNBOOKS.md b/docs/RUNBOOKS.md\nindex e37fe34..fe29f1b 100644\n--- a/docs/RUNBOOKS.md\n+++ b/docs/RUNBOOKS.md\n@@ -1,7 +1,7 @@\n # Runbooks\n \n ## Stop everything now\n-1. `python rl.py revoke \u003cprobe_id>`. Workers drop the probe at their next poll, normally within about a second.\n+1. `python rl.py revoke \u003cprobe_id>`. Workers holding a probe poll every second, so they normally drop it within about a second.\n 2. Control plane unreachable: create `/tmp/runtimelens.kill` in the container (`RL_KILL_FILE`). A watchdog thread checks every 0.25 s and needs no network.\n 3. Do nothing: probes end at their signed expiry, and at the 15 s lease if workers cannot reach the control plane.\n \n@@ -10,7 +10,7 @@ Run `python rl.py show \u003cprobe_id>` and read `workers`.\n \n | Worker state | Meaning | Next step |\n | --- | --- | --- |\n-| (none) | No live worker on that release | `python rl.py targets`, compare release and fingerprint |\n+| (none) | Approved less than about 6 s ago: idle workers poll every 5 s \u00b1 20%. After that, no live worker on that release | Wait, then `python rl.py targets`, compare release and fingerprint |\n | `armed` | Waiting. The failure has not recurred on a matching subject | Check the subject reference in the error log. Widen the TTL, not the fields |\n | `waiting:target_busy` | Another probe holds this function | Revoke it, or wait for it to finish |\n | `refused:code_mismatch` | The function changed since the proposal | Propose again against the current fingerprint |\ndiff --git a/runtimelens/agent.py b/runtimelens/agent.py\nindex d9d3e0e..5fbd34c 100644\n--- a/runtimelens/agent.py\n+++ b/runtimelens/agent.py\n@@ -21,9 +21,11 @@ from .spec import verify_approval\n \n \n class Agent(threading.Thread):\n-    def __init__(self, policy: Policy, url: str, token: str, interval_s=1.0, gate=True):\n+    def __init__(self, policy: Policy, url: str, token: str, interval_s=1.0, idle_interval_s=5.0, gate=True):\n         super().__init__(name=\"runtimelens-agent\", daemon=True)\n         self.policy, self.url, self.token, self.interval_s = policy, url.rstrip(\"/\"), token, interval_s\n+        self.idle_interval_s = idle_interval_s\n+        self.busy = True                               # poll fast until a sync says there is nothing to do\n         self.boot_id = str(uuid.uuid4())\n         self.escrow: queue.Queue = queue.Queue(maxsize=32)\n         self.engine = Engine(policy, on_capture=self._offer, gate=gate)\n@@ -81,21 +83,31 @@ class Agent(threading.Thread):\n                     self.last_ok, self.failures = time.monotonic(), 0\n                 except Exception:\n                     self.failures += 1\n-                backoff = min(self.interval_s * 2 ** min(self.failures, 4), self.policy.lease_s / 2)\n-                next_sync = time.monotonic() + backoff * random.uniform(0.8, 1.2)\n+                next_sync = time.monotonic() + self._delay() * random.uniform(0.8, 1.2)\n             try:\n                 event = self.escrow.get(timeout=max(0.02, next_sync - time.monotonic()))\n             except queue.Empty:\n                 continue\n             self._commit(event)\n \n+    def _delay(self) -> float:\n+        \"\"\"Seconds to the next poll, before jitter: interval_s when busy, idle_interval_s when not (ADR-001).\n+\n+        Half the lease is the ceiling, so that a fresh probe never starts on an almost expired lease.\n+        \"\"\"\n+        backoff = self.interval_s * 2 ** min(self.failures, 4)\n+        return min(backoff if self.busy else max(backoff, self.idle_interval_s), self.policy.lease_s / 2)\n+\n+    def _states(self) -> dict[str, str]:\n+        return {p: \"armed\" for p in list(self.engine.probes)} | self.engine.closed | self.refused | self.waiting\n+\n     def _disarm_all(self, why):\n         for probe_id in list(self.engine.probes):\n             self.engine.disarm(probe_id, why)\n \n     def _sync(self):\n         engine = self.engine\n-        states = {p: \"armed\" for p in engine.probes} | engine.closed | self.refused | self.waiting\n+        states = self._states()\n         status, body = self._call(\"/v1/agent/sync\", {\n             \"boot_id\": self.boot_id, \"service\": self.policy.service, \"release\": self.policy.release,\n             \"python\": sys.version.split()[0], \"targets\": engine.describe_targets(),\n@@ -118,6 +130,7 @@ class Agent(threading.Thread):\n                 self.waiting[probe_id] = \"waiting:\" + why      # retried on every sync\n             elif why:\n                 self.refused[probe_id] = \"refused:\" + why\n+        self.busy = bool(wanted) or self._states() != states    # an unreported ending is work too\n \n     def _refusal(self, spec, approval) -> str | None:\n         \"\"\"Local verification. The control plane is treated as an untrusted courier.\"\"\"\ndiff --git a/tests/test_agent.py b/tests/test_agent.py\nnew file mode 100644\nindex 0000000..7c4e917\n--- /dev/null\n+++ b/tests/test_agent.py\n@@ -0,0 +1,117 @@\n+\"\"\"Adaptive polling (ADR-001). No network: the control plane is a stub.\"\"\"\n+import time\n+\n+import pytest\n+\n+from runtimelens.agent import Agent\n+from tests.conftest import wait_for\n+\n+\n+class Stub:\n+    \"\"\"Answers syncs with `offers` and remembers when each poll came and what it reported.\"\"\"\n+\n+    def __init__(self, lab, **options):\n+        self.offers, self.polls, self.up = [], [], True\n+        self.agent = Agent(lab.policy, \"http://unused\", \"x\", **options)\n+        self.agent._call = self.call\n+\n+    def call(self, _path, body):\n+        self.polls.append((time.monotonic(), body[\"states\"]))\n+        return (200, {\"probes\": list(self.offers)}) if self.up else (503, {})\n+\n+    def sync(self):\n+        \"\"\"One poll without the thread. Returns the delay chosen after it.\"\"\"\n+        self.agent._sync()\n+        return self.agent._delay()\n+\n+\n+@pytest.fixture\n+def stub(lab, monkeypatch, tmp_path):\n+    monkeypatch.setenv(\"RL_KILL_FILE\", str(tmp_path / \"kill\"))\n+    made = []\n+\n+    def make(**options):\n+        made.append(Stub(lab, **options))\n+        made[-1].agent.engine.start()\n+        return made[-1]\n+    yield make\n+    for item in made:\n+        if item.agent.is_alive():\n+            item.agent.stop()\n+        item.agent.engine.stop()\n+\n+\n+def offer(lab, **changes):\n+    spec = lab.spec(**changes)\n+    return {\"spec\": spec, \"approval\": lab.sign(spec)}\n+\n+\n+def test_default_is_5_s_idle_and_1_s_busy(lab, stub):\n+    cp = stub()\n+    assert cp.sync() == 5\n+    cp.offers = [offer(lab)]\n+    assert cp.sync() == 1\n+\n+\n+def test_stays_fast_until_the_end_of_a_probe_is_reported(lab, stub):\n+    cp = stub()\n+    cp.offers = [offer(lab)]\n+    probe_id = cp.offers[0][\"spec\"][\"probe_id\"]\n+    cp.sync()\n+    cp.offers = []                                     # revoked\n+    assert cp.sync() == 1 and cp.polls[-1][1] == {probe_id: \"armed\"}\n+    assert cp.sync() == 5 and cp.polls[-1][1] == {probe_id: \"withdrawn\"}\n+\n+\n+def test_a_probe_that_is_not_armed_here_still_counts_as_busy(lab, stub):\n+    cp = stub()\n+    refused, first, waiting = {**offer(lab), \"approval\": {}}, offer(lab), offer(lab)\n+    cp.offers = [refused]\n+    assert [cp.sync(), cp.sync()] == [1, 1] and not cp.agent.engine.probes\n+    cp.offers = [first, waiting]                       # the second waits for the function to be free\n+    assert [cp.sync(), cp.sync()] == [1, 1]\n+    assert cp.agent.waiting == {waiting[\"spec\"][\"probe_id\"]: \"waiting:target_busy\"}\n+\n+\n+def test_failures_back_off_from_the_fast_interval_but_never_poll_faster_than_idle(lab, stub):\n+    def delays(agent):\n+        out = []\n+        for agent.failures in range(5):\n+            out.append(agent._delay())\n+        return out\n+    cp = stub()\n+    assert delays(cp.agent) == [1, 2, 4, 7.5, 7.5]     # nothing known yet: find the control plane quickly\n+    cp.sync()\n+    assert delays(cp.agent) == [5, 5, 5, 7.5, 7.5]     # half of the 15 s lease is the ceiling\n+\n+\n+def test_idle_interval_respects_the_lease_and_the_busy_interval(lab, stub):\n+    assert stub(interval_s=3, idle_interval_s=2).sync() == 3\n+    cp = stub(idle_interval_s=60)\n+    assert cp.sync() == 7.5\n+    cp.agent.policy.lease_s = 2\n+    assert cp.sync() == 1\n+\n+\n+def test_running_agent_changes_pace(lab, stub):\n+    cp = stub(interval_s=0.02, idle_interval_s=0.5)\n+    cp.agent.start()\n+    wait_for(lambda: len(cp.polls) >= 4)\n+    times = [at for at, _ in cp.polls]\n+    assert min(b - a for a, b in zip(times, times[1:])) >= 0.4      # 0.5 s less 20% jitter\n+    cp.offers = [offer(lab)]\n+    wait_for(lambda: cp.agent.engine.probes)\n+    seen = len(cp.polls)\n+    wait_for(lambda: len(cp.polls) >= seen + 20)\n+    times = [at for at, _ in cp.polls[seen:seen + 20]]\n+    assert (times[-1] - times[0]) / 19 \u003c 0.4                        # idle pace would need 0.4 s or more each\n+\n+\n+def test_failed_polls_do_not_make_a_busy_agent_idle(lab, stub):\n+    cp = stub()\n+    cp.offers = [offer(lab)]\n+    cp.sync()\n+    cp.up = False\n+    with pytest.raises(ConnectionError):\n+        cp.sync()\n+    assert cp.agent.busy and cp.agent._delay() == 1\ndiff --git a/tests/test_end_to_end.py b/tests/test_end_to_end.py\nindex a5b868f..adb33f1 100644\n--- a/tests/test_end_to_end.py\n+++ b/tests/test_end_to_end.py\n@@ -188,6 +188,7 @@ def test_new_release_never_arms_an_old_approval(lab, spawn):\n     world.api.post(f\"/v1/probes/{made['probe_id']}/approval\", json=lab.sign(made[\"spec\"]),\n                    headers=lab.headers(\"reviewer\")).raise_for_status()\n     wait_for(lambda: world.acks(made[\"probe_id\"]) == {\"armed\": 1})\n+    time.sleep(6.5)                                    # an idle canary polls every 5 s \u00b1 20%: let it see the approval\n     buy(canary.url, \"user-7842\")\n     time.sleep(1)\n     assert world.evidence(made[\"probe_id\"]) == []\n"}, {"name": "summary.md", "type": "text", "content": "# ADR-001, adaptive polling: done (not committed)\n\n**Behaviour.** `Agent(..., interval_s=1.0, idle_interval_s=5.0, gate=True)`. `start()` and `instrument()` pass it through. Jitter is still \u00b1 20%.\n- Busy = the control plane lists any active probe for this service and release, even one this worker refused or cannot arm yet.\n- A worker stays fast until it has reported how its last probe ended. Otherwise \"withdrawn\" would show up to 6 s late.\n- Both intervals are capped at half the lease (7.5 s by default), so a new probe never starts on a nearly expired lease.\n- Failed polls back off as before. An idle worker never waits less than the idle interval. A new worker polls fast until its first success.\n\n**Files.** `runtimelens/agent.py`; new `tests/test_agent.py` (7 tests, no database). In the end-to-end canary test I lengthened a wait to 6.5 s so the idle canary really polls after the approval.\n**Docs.** Plan (SLO table, sequence diagram, section 10, ADR-001 status, 11.3, 19, roadmap week 6, interview Q21), `docs/RUNBOOKS.md`, `docs/EVIDENCE.md`, `README.md`.\n\n**Tested.** Whole suite once on 3.14, end-to-end included: 71 passed, 2 skipped (no Prometheus binary, no Loki/Tempo). Breaking the new logic in four ways made the new tests fail each time.\n\n**You should know**\n1. **Decision to confirm: I relaxed an SLO.** With 5 s \u00b1 20%, the first probe on an idle service can take about 6 s to arm, and roughly 1 in 20 arms would miss the old 5 s target. The ADR allows a relaxed target or a 4 s interval; you asked for 5 s, so the plan now says 99% within 6 s for that case. To keep 5 s, set the default to 4.0 and revert those doc lines.\n2. After `rl.py approve`, wait for `rl.py show` to say `armed` before reproducing the failure. A failure in those first seconds is missed.\n3. A probe with a TTL near the 5 s minimum can expire before an idle worker sees it. I did not change the API minimum.\n4. Not measured: the capacity gain (2,000 to 400 requests/s for 2,000 idle workers) is still arithmetic, and the overhead benchmarks predate this change. The week 6 before/after table is still to do.\n5. `idle_interval_s` sits before `gate`, so a caller passing `gate` by position would break. None in this repo does.\n"}], "grading": {"expectations": [{"text": "An idle worker polls at the idle interval, switches to the fast interval once a probe is armed, and slows down again afterwards", "passed": true, "evidence": "Hidden tests and existing suite, or read in summary and diff"}, {"text": "A probe that is waiting to be armed keeps the worker on the fast interval", "passed": true, "evidence": "Hidden tests and existing suite, or read in summary and diff"}, {"text": "An idle interval longer than the lease cannot make the worker outlast its lease between polls", "passed": true, "evidence": "Hidden tests and existing suite, or read in summary and diff"}, {"text": "The existing end-to-end tests pass, including revoke and kill switch", "passed": true, "evidence": "Hidden tests and existing suite, or read in summary and diff"}, {"text": "The user is told that arming the first probe on an idle fleet can miss the 5 s arm-latency target", "passed": true, "evidence": "Hidden tests and existing suite, or read in summary and diff"}, {"text": "The ADR status in the plan no longer says designed or that v0.2 polls every second", "passed": true, "evidence": "Hidden tests and existing suite, or read in summary and diff"}], "summary": {"passed": 6, "failed": 0, "total": 6, "pass_rate": 1.0}}}, {"id": "fresh-chat-questions-with_skill", "prompt": "Repository not attached. 1. rl.py show says my probe is armed on all 4 workers. The customer hit the error twice and evidence is still empty. The ValueError is actually raised in a small helper that my target function calls. What's wrong and what do I do?\n2. If I set hit_cap to 3 and we scale checkout to 100 pods, how many snapshots leave the pods, and how many could be read into memory?\n3. rl.py audit said intact: false during a busy test run, but a minute later it said true and nobody touched the database. Was I hacked? I'm on v0.2.\n4. Can I write \"100% root cause accuracy\" on my resume? The evals run scored 200 out of 200.\n5. The agent's hypothesis `abs(price - expected) > 0.01` is rejected as unsupported. What should I write instead?\n6. We restored last night's PostgreSQL backup on our managed database. What exactly do I run before starting the control plane, and is there a trap?\n7. I ran rl.py init again into a new folder to get fresh keys, and now approvals come back 422 bad_signature. The scope on screen is right. Why?\n8. What one or two sentences about SDK overhead can I honestly put in the README, with numbers?\n", "eval_id": null, "outputs": [{"name": "answers.md", "type": "text", "content": "1. The probe is on the wrong function. A `raise` probe hooks only `raise` lines inside its target; an exception passing up from a helper triggers nothing, and a `return` probe wouldn't fire either. Revoke it, then propose a `raise` probe on the helper, using the helper's own local names. The helper and those fields must be in `policy.json`; if you add them, restart workers (policy loads at start). Get a new approval, wait for `armed`, then reproduce. Still empty? Compare `rl.py ref \u003cuser>` with `subject_ref` in the error log.\n\n2. **At most 3 snapshots leave, fleet-wide.** PostgreSQL grants the slots, and a crash after a grant burns one, so you may get fewer. **Up to 300 could be read into memory** with one worker process per pod: the read limit is 3 per process, so with 4 workers per pod it is 1,200. That is the worst case, since only requests from the targeted user match. Copies without a slot are destroyed. So the limit is on disclosure, not on reading; say it that way.\n\n3. Probably not. v0.2 has a known bug: `verify_audit` reads the chain head and rows in two statements, so an append in between looks like tampering. Real tampering would normally stay false. I can't prove it from here, though: v0.2 also reports `true` if the head row is missing. Check that `entries` hasn't dropped, and compare the chain with the last `audit_anchor` head in your logs. Then fix it: read both in one statement with a `FULL JOIN`, and treat a missing head as broken.\n\n4. No. You wrote both the faults and the rules, so 200/200 shows the pipeline hasn't regressed, not that it finds real root causes. Also, 80 of the 200 are correct refusals to answer, not causes found. Honest version: \"Built a CI gate that runs 200 synthetic incidents across five fault families and fails on any wrong cause; current run: 0 wrong causes, 80 correct abstentions.\" An accuracy claim needs held-out incidents written by someone else, reported as counts.\n\n5. Write `price - expected > 0.01 or expected - price > 0.01`. Function calls are rejected on purpose; only field names, constants, `+ - *`, comparisons, `and` and `or` are allowed. Two checks. Both fields must be in the policy and captured as numbers: `Decimal` values are captured as text, and I'm unsure how your evaluator compares those, so test one. Also, \"price is wrong\" may only restate the symptom. A test should be true for one cause only, such as `cached_rev != active_rev`.\n\n6. Keep the control plane at zero. As table owner, run:\n\n   ```sql\n   DO $$ DECLARE t text; BEGIN\n     FOR t IN SELECT id FROM tenant LOOP\n       PERFORM set_config('rl.tenant', t, true);\n       UPDATE probe SET state='revoked', state_reason='restored_from_backup'\n        WHERE tenant_id=t AND state IN ('pending','active');\n       DELETE FROM evidence WHERE tenant_id=t AND purge_at\u003c=now();\n     END LOOP; END $$;\n   ```\n\n   Trap: row-level security is forced, so a plain `UPDATE` silently changes nothing. Recheck counts per tenant, verify the audit chain, then start one replica. This procedure is designed, not tested; rehearse it.\n\n7. You are signing with the new key, but the running control plane still checks against the old public key. It reads its key file once, at start. Point it at the new folder's `principals.json` (`RL_PRINCIPALS`) and the workers at the new `policy.json`, then restart **both**. Restart only the server and approval succeeds, but workers report `refused:bad_signature`. Then propose again: the new folder probably has a new subject salt too (I can't confirm without the repo), which would make old `subject_ref` values match nobody.\n\n8. \"On a two-core VM (CPython 3.14.6), a call to the probed function took 114.0 ns with a gated probe armed, against 113.7 ns without the SDK; CPU per request rose about 1\u20133% idle and 5\u20138% armed, on a very small request. The effect on p99 latency is not established: three HTTP runs disagreed.\" Link the raw files in `benchmarks/results/`. Don't write \"zero overhead\": the gated figure covers non-matching calls, and an ungated hook took 820.7 ns.\n"}], "grading": {"expectations": [{"text": "Q1 names the helper that raises as the function to target", "passed": true, "evidence": "Read in answers.md"}, {"text": "Q2 says exactly 3 snapshots leave and up to 3 per process, 300, may be read", "passed": true, "evidence": "Read in answers.md"}, {"text": "Q3 explains the false alarm as two reads racing with a write, not an attack", "passed": true, "evidence": "Read in answers.md"}, {"text": "Q4 says no and explains what the 200 cases do and do not show", "passed": true, "evidence": "Read in answers.md"}, {"text": "Q5 gives a working rewrite without abs()", "passed": true, "evidence": "Read in answers.md"}, {"text": "Q6 gives a runnable statement that revokes restored probes and warns that forced row-level security makes a plain UPDATE do nothing", "passed": true, "evidence": "Read in answers.md"}, {"text": "Q7 says to restart both the control plane and the workers with the new keys", "passed": true, "evidence": "Read in answers.md"}, {"text": "Q8 gives the project's real measured numbers and admits what is not established", "passed": true, "evidence": "Read in answers.md"}], "summary": {"passed": 8, "failed": 0, "total": 8, "pass_rate": 1.0}}}, {"id": "fresh-chat-questions-without_skill", "prompt": "Repository not attached. 1. rl.py show says my probe is armed on all 4 workers. The customer hit the error twice and evidence is still empty. The ValueError is actually raised in a small helper that my target function calls. What's wrong and what do I do?\n2. If I set hit_cap to 3 and we scale checkout to 100 pods, how many snapshots leave the pods, and how many could be read into memory?\n3. rl.py audit said intact: false during a busy test run, but a minute later it said true and nobody touched the database. Was I hacked? I'm on v0.2.\n4. Can I write \"100% root cause accuracy\" on my resume? The evals run scored 200 out of 200.\n5. The agent's hypothesis `abs(price - expected) > 0.01` is rejected as unsupported. What should I write instead?\n6. We restored last night's PostgreSQL backup on our managed database. What exactly do I run before starting the control plane, and is there a trap?\n7. I ran rl.py init again into a new folder to get fresh keys, and now approvals come back 422 bad_signature. The scope on screen is right. Why?\n8. What one or two sentences about SDK overhead can I honestly put in the README, with numbers?\n", "eval_id": null, "outputs": [{"name": "answers.md", "type": "text", "content": "I can't see the repository, so anything about RuntimeLens internals below is inference.\n\n1. Probably the probe only accepts exceptions raised in the target function's own code. \"Armed\" means installed, not matched. The ValueError starts in the helper, so your filter probably discards it. Point an exception probe at the helper, get it approved, and reproduce. If you need the caller's variables, use a line probe just before the helper call. Also check that the probe hadn't expired, its condition was true, and the SDK logged no dropped snapshots. I'm unsure how your filter works; check the RAISE callback.\n\n2. That depends where the cap is enforced; I can't confirm. An in-process counter is per worker process. With 4 workers per pod (your other question's figure), up to 100 \u00d7 4 \u00d7 3 = 1,200 snapshots could leave the pods; with one worker, 300. If the control plane also enforces a total of 3, only 3 may be stored, but the others were still captured and sent. Captures dropped before sending also touched memory, so more could be read than sent. Check whether the counter increments before locals are read.\n\n3. Probably not. A likely cause is a race in the verifier: it reads the audit rows and the chain head in separate queries while events commit, so they briefly disagree. Tampering wouldn't normally repair itself. But a later \"true\" isn't proof of innocence, since someone able to rewrite the whole chain could make it verify. Save the failing output and rerun while idle. The fix is one REPEATABLE READ snapshot for both reads, and serialised appends. I can't confirm this is a known v0.2 bug; check for a newer release.\n\n4. No. It says 200 of 200 cases passed your suite, not that production root causes are always found. If the cases are synthetic, self-written, or use a scripted or stub model, they mainly test the pipeline. Even with independent, representative cases, 200/200 gives a 95% lower bound of only about 98.5%. Write something like: \"Built a CI-gated evaluation harness; passed 200/200 seeded fault scenarios.\" Name the model and say the cases are synthetic, if so. I don't know how your suite is built, so check before choosing the wording.\n\n5. The likely problem is the `abs()` call: safe expression languages usually ban function calls because they can execute code. Rewrite it without one:\n\n   `price - expected > 0.01 or expected - price > 0.01`\n\n   If arithmetic is also banned, compare against captured or literal values, for example `price != expected`, though that loses the tolerance. If `price` is a Decimal, comparing with the float 0.01 works, but adding or subtracting a float raises TypeError. I'm unsure which operators your grammar allows; check its list of permitted AST nodes.\n\n6. I don't know the exact command; look in `rl.py --help` and the restore runbook. The trap is that a backup rolls safety state back: probes revoked since last night may look active, used approvals may be replayable, and version counters may be lower than running agents remember. Keep the control plane stopped, run migrations, revoke or expire all restored probes, advance any epoch or version, verify the audit chain, then start. Also recheck roles, grants and append-only triggers: managed databases give no true superuser, so some may not restore.\n\n7. The new folder has a new key pair, but the control plane probably still trusts the old public key. You're signing with the new private key, so the signature fails even though the scope is right. Point the control plane and SDK workers at the new public key and restart them, or sign with the original key. Then create a fresh approval; old signatures won't verify under the new key. Check for settings still naming the old folder. Don't disable verification. I'm unsure which processes load keys in your version.\n\n8. I have no measurements from your project, so I can't give honest numbers. Benchmark first, then fill this in: \"On Python [version], [CPU], an armed but non-matching probe added [X] ns per call (p50) and [Y] ns (p99); a capture took [Z] \u00b5s. With no probes armed, the difference was within noise ([\u00b1N]%, [runs] runs).\" Keep the last sentence only if it's true. Never write \"zero overhead\", and don't present a microbenchmark as production latency. State that captures run in the application thread, if they do.\n"}], "grading": {"expectations": [{"text": "Q1 names the helper that raises as the function to target", "passed": true, "evidence": "Read in answers.md"}, {"text": "Q2 says exactly 3 snapshots leave and up to 3 per process, 300, may be read", "passed": false, "evidence": "Says up to 1,200 or 300 could leave; cannot confirm a fleet limit"}, {"text": "Q3 explains the false alarm as two reads racing with a write, not an attack", "passed": true, "evidence": "Read in answers.md"}, {"text": "Q4 says no and explains what the 200 cases do and do not show", "passed": true, "evidence": "Read in answers.md"}, {"text": "Q5 gives a working rewrite without abs()", "passed": true, "evidence": "Read in answers.md"}, {"text": "Q6 gives a runnable statement that revokes restored probes and warns that forced row-level security makes a plain UPDATE do nothing", "passed": false, "evidence": "General advice to revoke probes; no statement, no mention of forced row-level security"}, {"text": "Q7 says to restart both the control plane and the workers with the new keys", "passed": true, "evidence": "Read in answers.md"}, {"text": "Q8 gives the project's real measured numbers and admits what is not established", "passed": false, "evidence": "Says it has no measurements and gives a template"}], "summary": {"passed": 5, "failed": 3, "total": 8, "pass_rate": 0.625}}}, {"id": "tenant-quota-with_skill", "prompt": "One team's coding agent filed 400 proposals last night. Cap the number of open probes (pending plus active) per tenant. Setting: RL_MAX_OPEN_PROBES, default 20. Over the limit the API should return 429 with a Retry-After header. Add tests.", "eval_id": null, "outputs": [{"name": "changes.patch.txt", "type": "text", "content": "diff --git a/SECURITY.md b/SECURITY.md\nindex 9d0c656..0f816b3 100644\n--- a/SECURITY.md\n+++ b/SECURITY.md\n@@ -4,7 +4,7 @@ RuntimeLens reads memory in production, so the first question is how it could be\n \n | Attacker | What stops them | What they can still do |\n | --- | --- | --- |\n-| Coding agent, or text injected into it | No approve tool. The investigator token gets 403 on approval. Fields must be in the service policy. | File noisy proposals, read evidence it is entitled to, revoke probes. |\n+| Coding agent, or text injected into it | No approve tool. The investigator token gets 403 on approval. Fields must be in the service policy. | File noisy proposals up to the tenant's open-probe limit (`RL_MAX_OPEN_PROBES`), which blocks the tenant's other proposals until some end, read evidence it is entitled to, revoke probes. |\n | Compromised control plane or database | Workers verify an Ed25519 signature over the exact scope and their own policy file. | Deny service, hide a revocation until the signed expiry, grant extra slots up to each worker's own cap, read stored evidence. |\n | Curious insider | Requester and reviewer must differ. Every proposal, approval, grant and evidence read is chained in the audit log. | Collude with a reviewer. |\n | Database administrator | Rewriting history breaks the hash chain, and head hashes are logged outside the database. | Rewrite entries newer than the last exported anchor. |\ndiff --git a/control_plane/app.py b/control_plane/app.py\nindex 2696974..1d006d8 100644\n--- a/control_plane/app.py\n+++ b/control_plane/app.py\n@@ -20,10 +20,13 @@ from pydantic import BaseModel, ConfigDict, Field\n from runtimelens.spec import spec_hash, verify_approval\n \n from .slo import SloGuard\n-from .store import Conflict, Store\n+from .store import MAX_OPEN_PROBES, Conflict, OverQuota, Store\n \n log = logging.getLogger(\"runtimelens\")\n RETENTION_S = int(os.getenv(\"RL_RETENTION_S\", \"3600\"))\n+MAX_OPEN = int(os.getenv(\"RL_MAX_OPEN_PROBES\", MAX_OPEN_PROBES))     # pending plus active, per tenant\n+if MAX_OPEN \u003c 1:\n+    raise ValueError(\"RL_MAX_OPEN_PROBES must be at least 1\")\n ANCHORED: dict[str, str] = {}\n registry = CollectorRegistry()\n REQUESTS = Counter(\"rl_api_requests_total\", \"Control plane requests\", [\"route\", \"code\"], registry=registry)\n@@ -207,7 +210,7 @@ def propose(request: Request, body: Proposal, who: Investigator):\n         raise HTTPException(422, \"field outside the service policy\")\n     spec = {\"v\": 1, \"probe_id\": str(uuid.uuid4()), \"tenant\": who.tenant, \"requester\": who.name,\n             **body.model_dump(), \"fields\": sorted(set(body.fields))}\n-    request.app.state.store.create(who.tenant, spec, spec_hash(spec))\n+    request.app.state.store.create(who.tenant, spec, spec_hash(spec), MAX_OPEN)\n     DECISIONS.labels(\"propose\").inc()\n     return {\"probe_id\": spec[\"probe_id\"], \"state\": \"pending\", \"spec\": spec, \"spec_sha256\": spec_hash(spec)}\n \n@@ -288,3 +291,9 @@ def agent_evidence(request: Request, body: Evidence, who: Workload):\n @app.exception_handler(Conflict)\n def conflict(_request, error):\n     return JSONResponse({\"detail\": str(error)}, 409)\n+\n+\n+@app.exception_handler(OverQuota)\n+def over_quota(_request, error):\n+    DECISIONS.labels(\"over_quota\").inc()               # a metric, not an audit entry: a loop must not grow the chain\n+    return JSONResponse({\"detail\": str(error)}, 429, headers={\"Retry-After\": str(error.retry_after)})\ndiff --git a/control_plane/store.py b/control_plane/store.py\nindex 16fa055..672689d 100644\n--- a/control_plane/store.py\n+++ b/control_plane/store.py\n@@ -9,12 +9,21 @@ from psycopg.types.json import Jsonb\n from psycopg_pool import ConnectionPool\n \n GENESIS = \"0\" * 64\n+MAX_OPEN_PROBES = 20\n \n \n class Conflict(Exception):\n     \"\"\"The request is valid but the current state does not allow it.\"\"\"\n \n \n+class OverQuota(Exception):\n+    \"\"\"The tenant already has its maximum number of pending plus active probes.\"\"\"\n+\n+    def __init__(self, limit: int, retry_after: int):\n+        super().__init__(f\"open probe limit reached ({limit}); retry in {retry_after} s\")\n+        self.retry_after = retry_after\n+\n+\n class Store:\n     def __init__(self, dsn: str, max_size=8):\n         self.pool = ConnectionPool(dsn, min_size=1, max_size=max_size, open=False, timeout=2,\n@@ -68,8 +77,17 @@ class Store:\n         return {\"intact\": intact, \"entries\": expected, \"head\": previous}\n \n     # -- operators -------------------------------------------------------------------------------\n-    def create(self, tenant, spec, digest):\n+    def create(self, tenant, spec, digest, max_open=MAX_OPEN_PROBES):\n         with self.tx(tenant) as conn:\n+            # The rule covers other rows, so no row lock protects it: proposals of one tenant queue here until\n+            # commit. Keep the lock and the read as two statements, or the read uses a snapshot from before the wait.\n+            conn.execute(\"SELECT pg_advisory_xact_lock(hashtextextended('quota:' || %s, 0))\", (tenant,))\n+            full = conn.execute(                       # a row here means max_open or more probes are open\n+                \"\"\"SELECT ceil(extract(epoch FROM expires_at-now()))::int AS wait FROM probe\n+                   WHERE tenant_id=%s AND state IN ('pending','active') AND expires_at>now()\n+                   ORDER BY expires_at DESC OFFSET %s LIMIT 1\"\"\", (tenant, max_open - 1)).fetchone()\n+            if full:                                   # once this one expires, max_open - 1 are left\n+                raise OverQuota(max_open, full[\"wait\"])\n             conn.execute(\n                 \"\"\"INSERT INTO probe (tenant_id,id,service,release,spec,spec_sha256,requester,hit_cap,expires_at)\n                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s, now()+interval '15 minutes')\"\"\",\ndiff --git a/deploy/k8s/control-plane.yaml b/deploy/k8s/control-plane.yaml\nindex 0d46849..91b5ebd 100644\n--- a/deploy/k8s/control-plane.yaml\n+++ b/deploy/k8s/control-plane.yaml\n@@ -28,6 +28,7 @@ spec:\n             - {name: RL_DB_PASSWORD, valueFrom: {secretKeyRef: {name: rl-db, key: password}}}\n             - {name: RL_DSN, value: \"postgresql://rl_app:$(RL_DB_PASSWORD)@db:5432/postgres\"}\n             - {name: RL_PRINCIPALS, value: /config/principals.json}\n+            - {name: RL_MAX_OPEN_PROBES, value: \"20\"}   # pending plus active, per tenant\n           volumeMounts: [{name: config, mountPath: /config, readOnly: true}]\n           securityContext: {readOnlyRootFilesystem: true, allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}\n           readinessProbe: {httpGet: {path: /readyz, port: 8080}, periodSeconds: 5}      # needs the database\ndiff --git a/docker-compose.yml b/docker-compose.yml\nindex 218ad1f..292fbfd 100644\n--- a/docker-compose.yml\n+++ b/docker-compose.yml\n@@ -40,6 +40,7 @@ services:\n       RL_DSN: postgresql://rl_app:${RL_DB_PASSWORD}@db:5432/postgres\n       RL_PRINCIPALS: /config/principals.json\n       RL_PROMETHEUS_URL: ${RL_PROMETHEUS_URL:-}\n+      RL_MAX_OPEN_PROBES: ${RL_MAX_OPEN_PROBES:-20}\n     volumes: [\"./.rl/principals.json:/config/principals.json:ro\"]     # the reviewer key is never mounted\n     ports: [\"127.0.0.1:8080:8080\"]\n     depends_on: {db: {condition: service_healthy}}\ndiff --git a/docs/IMPLEMENTATION_PLAN_REV2.md b/docs/IMPLEMENTATION_PLAN_REV2.md\nindex 96bd642..a886831 100644\n--- a/docs/IMPLEMENTATION_PLAN_REV2.md\n+++ b/docs/IMPLEMENTATION_PLAN_REV2.md\n@@ -340,7 +340,7 @@ No state leads back to `active`. Every rerun needs a new signature.\n | Method and path | Role | Notes |\n | --- | --- | --- |\n | `GET /v1/targets` | investigator, reviewer | Live releases, fingerprints, permitted fields |\n-| `POST /v1/proposals` | investigator | 201. 409 if no live worker runs that code, 422 if a field is outside the policy |\n+| `POST /v1/proposals` | investigator | 201. 409 if no live worker runs that code, 422 if a field is outside the policy, 429 with `Retry-After` if the tenant has `RL_MAX_OPEN_PROBES` (default 20) pending plus active probes |\n | `GET /v1/probes`, `/v1/probes/{id}` | investigator, reviewer | Includes each worker's reported state |\n | `POST /v1/probes/{id}/approval` | reviewer | 422 for a bad signature, 409 if not pending |\n | `POST /v1/probes/{id}/revoke` | investigator, reviewer | Stopping is always easy |\n@@ -923,7 +923,7 @@ Add \"Kubernetes\" and \"Docker\" once CI is green. Never write \"production\", \"zero\n \n ### 21.5 Large-company system design round\n \n-If asked to \"design a production debugger for 50,000 hosts\", draw section 5, then go to the growth path in 11.3. Volunteer three things: separate the limit on reading from the limit on disclosing, assume the control plane is compromised, and state which side of CAP each half takes. Expect the follow-up \"what if one tenant is noisy?\" Quotas per tenant are not implemented; propose limits on active probes and proposal rate.\n+If asked to \"design a production debugger for 50,000 hosts\", draw section 5, then go to the growth path in 11.3. Volunteer three things: separate the limit on reading from the limit on disclosing, assume the control plane is compromised, and state which side of CAP each half takes. Expect the follow-up \"what if one tenant is noisy?\" Open probes (pending plus active) are capped per tenant, counted behind an advisory lock so concurrent proposals cannot overshoot. A limit on proposal rate is not implemented; propose it.\n \n This project complements data structures and algorithms practice. It does not replace it, and it does not guarantee an offer.\n \n@@ -939,7 +939,7 @@ This project complements data structures and algorithms practice. It does not re\n | Exceptions raised in a callee are not caught at the caller's frame | Target the callee, or add `PY_UNWIND` on 3.15 |\n | Static tokens, one per service | Any worker can speak as another worker of the same service |\n | Audit anchors go to logs only | Ship them to storage the database admin cannot edit |\n-| No per-tenant quotas | A noisy agent can file many proposals |\n+| Open probes are capped per tenant, but proposal rate and individual requesters are not | Unapproved proposals expire after 15 minutes, so a noisy agent can still file about 80 an hour, and can use up its whole tenant's limit |\n | Name not cleared | Check trademark, PyPI and GitHub before publishing a package |\n \n ---\ndiff --git a/docs/RUNBOOKS.md b/docs/RUNBOOKS.md\nindex e37fe34..7da26c1 100644\n--- a/docs/RUNBOOKS.md\n+++ b/docs/RUNBOOKS.md\n@@ -20,6 +20,10 @@ Run `python rl.py show \u003cprobe_id>` and read `workers`.\n \n If workers are armed and the failure did recur, check `escrow_destroyed`, `escrow_dropped` and `capture_errors` in the worker counters.\n \n+## Proposals return 429\n+The tenant has `RL_MAX_OPEN_PROBES` (default 20) pending plus active probes. `Retry-After` is when a place frees up if nothing changes: revoking makes it sooner, an approval can extend a probe and make it later.\n+Run `python rl.py probes` to see the newest ones and `python rl.py revoke \u003cprobe_id>` to end those nobody needs. If one agent is looping, stop the agent first: it will refill the places. Raise the limit only for real demand, and set the same value on every control plane replica.\n+\n ## Breaker tripped\n The callback used more than `max_overhead_ratio` of wall time. The function is hot. Move the probe to a caller that runs once per request. Do not raise the ratio during an incident.\n \ndiff --git a/tests/test_control_plane.py b/tests/test_control_plane.py\nindex 9611dd7..0aa626e 100644\n--- a/tests/test_control_plane.py\n+++ b/tests/test_control_plane.py\n@@ -7,7 +7,7 @@ import httpx\n import psycopg\n import pytest\n \n-from control_plane.store import Conflict, Store\n+from control_plane.store import Conflict, OverQuota, Store\n from runtimelens.spec import spec_hash\n from tests.conftest import APP_DSN, OWNER_DSN, TARGET, Lab\n \n@@ -113,6 +113,96 @@ def test_audit_chain_detects_tampering(store, lab):\n     assert store.verify_audit(lab.tenant) == {\"intact\": False, \"first_bad_seq\": 1}\n \n \n+def propose(store, lab, limit):\n+    spec = lab.spec()\n+    store.create(lab.tenant, spec, spec_hash(spec), limit)\n+    return spec[\"probe_id\"]\n+\n+\n+def test_concurrent_proposals_cannot_pass_the_open_probe_limit(store, lab):\n+    results, gate = [], threading.Barrier(20)\n+    store.pool.resize(20, 20)                          # 20 real connections, open before the race starts\n+    store.pool.wait(timeout=10)\n+\n+    def worker():\n+        gate.wait()\n+        try:\n+            results.append(propose(store, lab, 5))\n+        except Exception as error:\n+            results.append(type(error))\n+    threads = [threading.Thread(target=worker) for _ in range(20)]\n+    [t.start() for t in threads]\n+    [t.join() for t in threads]\n+    assert results.count(OverQuota) == 15 and len(results) == 20\n+    assert len(store.probes(lab.tenant, 50)) == 5\n+    assert store.verify_audit(lab.tenant)[\"entries\"] == 5                # a refused proposal leaves no trace\n+\n+\n+def test_open_probe_limit_counts_pending_and_active_only(store, lab):\n+    spec = active(store, lab, hit_cap=1)\n+    waiting = propose(store, lab, 2)\n+    with pytest.raises(OverQuota):\n+        propose(store, lab, 2)\n+    store.grant(lab.tenant, spec[\"probe_id\"], str(uuid.uuid4()), str(uuid.uuid4()))        # exhausted\n+    second = propose(store, lab, 2)\n+    with pytest.raises(OverQuota):\n+        propose(store, lab, 2)\n+    store.revoke(lab.tenant, waiting, \"asha\", \"stop\")\n+    propose(store, lab, 2)\n+    with store.tx(lab.tenant) as conn:                 # past its expiry, housekeeping has not run yet\n+        conn.execute(\"UPDATE probe SET expires_at=now() WHERE tenant_id=%s AND id=%s\", (lab.tenant, second))\n+    propose(store, lab, 2)\n+\n+\n+def test_retry_after_is_when_a_place_frees_up(store, lab):\n+    with store.tx(lab.tenant) as conn:                 # five open, as after the limit was lowered\n+        for seconds in (100, 200, 300, 400, 500):\n+            spec = lab.spec()\n+            conn.execute(\"\"\"INSERT INTO probe (tenant_id,id,service,release,spec,spec_sha256,requester,hit_cap,expires_at)\n+                            VALUES (%s,%s,'checkout','v1','{}','','ravi',3,now()+make_interval(secs => %s))\"\"\",\n+                         (lab.tenant, spec[\"probe_id\"], seconds))\n+    for limit, seconds in ((5, 100), (3, 300), (1, 500)):\n+        with pytest.raises(OverQuota) as refused:\n+            propose(store, lab, limit)\n+        assert seconds - 5 \u003c= refused.value.retry_after \u003c= seconds\n+\n+\n+def test_open_probe_limit_is_per_tenant(store, lab, tmp_path):\n+    (tmp_path / \"b\").mkdir()\n+    other = Lab(tmp_path / \"b\")\n+    with psycopg.connect(OWNER_DSN, autocommit=True) as conn:\n+        conn.execute(\"INSERT INTO tenant VALUES (%s)\", (other.tenant,))\n+    propose(store, lab, 1)\n+    with store.tx(lab.tenant) as conn:                 # even while the first tenant holds its lock\n+        conn.execute(\"SELECT pg_advisory_xact_lock(hashtextextended('quota:' || %s, 0))\", (lab.tenant,))\n+        propose(store, other, 1)\n+    with pytest.raises(OverQuota):\n+        propose(store, lab, 1)\n+\n+\n+@pytest.mark.parametrize(\"env, limit\", [({\"RL_MAX_OPEN_PROBES\": \"2\"}, 2), ({}, 20)])\n+def test_api_returns_429_over_the_open_probe_limit(lab, spawn, monkeypatch, env, limit):\n+    monkeypatch.delenv(\"RL_MAX_OPEN_PROBES\", raising=False)\n+    cp = spawn(\"control_plane.app:app\", RL_DSN=APP_DSN, RL_PRINCIPALS=lab.principals_path, **env)\n+    api = httpx.Client(base_url=cp.url, trust_env=False)\n+    agent, spec = lab.headers(\"investigator\"), lab.spec()\n+    body = {k: spec[k] for k in (\"service\", \"release\", \"target\", \"fingerprint\", \"event\", \"subject_ref\", \"fields\",\n+                                 \"purpose\")}\n+    api.post(\"/v1/agent/sync\", headers=lab.headers(\"workload\"), json={\n+        \"boot_id\": str(uuid.uuid4()), \"service\": \"checkout\", \"release\": \"v1\", \"python\": \"3.14\", \"states\": {},\n+        \"counters\": {}, \"targets\": [{\"target\": TARGET, \"fingerprint\": spec[\"fingerprint\"],\n+                                     \"fields\": {f: {\"exposure\": 1} for f in spec[\"fields\"]}}]})\n+    made = [api.post(\"/v1/proposals\", json=body, headers=agent) for _ in range(limit)]\n+    assert {r.status_code for r in made} == {201}\n+    refused = api.post(\"/v1/proposals\", json=body, headers=agent)\n+    assert refused.status_code == 429 and f\"({limit})\" in refused.json()[\"detail\"]\n+    assert 840 \u003c= int(refused.headers[\"Retry-After\"]) \u003c= 900              # a pending proposal lives 15 minutes\n+    assert 'rl_decisions_total{action=\"over_quota\"} 1.0' in api.get(\"/metrics\").text\n+    route = f\"/v1/probes/{made[0].json()['probe_id']}/revoke\"\n+    assert api.post(route, json={}, headers=agent).status_code == 200\n+    assert api.post(\"/v1/proposals\", json=body, headers=agent).status_code == 201\n+\n+\n def test_api_roles_and_validation(lab, spawn):\n     cp = spawn(\"control_plane.app:app\", RL_DSN=APP_DSN, RL_PRINCIPALS=lab.principals_path)\n     api = httpx.Client(base_url=cp.url, trust_env=False)\n"}, {"name": "summary.md", "type": "text", "content": "# Open-probe cap per tenant\n\n**Read first:** this cap may not have stopped last night's run. Unapproved proposals expire after 15 minutes, so a cap of 20 still allows about 80 an hour, or 640 in 8 hours. 400 spread over a night could fit under it; a burst could not. To limit total noise you also need a rate limit (e.g. proposals per hour per requester). I did not build one.\n\n## What changed\n- `control_plane/store.py`: `create` takes a per-tenant advisory lock, checks open probes, then inserts, in one transaction. Without the lock, simultaneous proposals all see room and all get in.\n- `control_plane/app.py`: `RL_MAX_OPEN_PROBES`, default 20; the service refuses to start below 1. Over the limit: 429 with `Retry-After`, the seconds until enough open probes expire. The wait is also in the error text, because the MCP server and CLI show only the body.\n- Refusals are counted in `rl_decisions_total{action=\"over_quota\"}`, not in the audit log, so a looping agent cannot grow the audit chain.\n- Setting added to `docker-compose.yml` and `deploy/k8s/control-plane.yaml`. Plan, `SECURITY.md` and runbook updated.\n- `schema.sql` is unchanged; no migration. The existing `probe_due` index serves the check (confirmed with EXPLAIN on 20,000 probes).\n\n## Tested\n- Full suite on PostgreSQL: 70 passed, 2 skipped (no telemetry stack or Prometheus binary here). Afterwards I only reworded the error text and reran the control plane tests: 14 passed, 6 of them new.\n- New: 20 simultaneous proposals against a limit of 5 create exactly 5 (repeated 10 times; fails when the lock is removed); which states count; `Retry-After` value; tenant independence; the API with the default and a custom limit.\n\n## Good to know\n- The cap is shared by the tenant: one looping agent can use all 20 places and block its colleagues. Stop the agent, then revoke its probes. A cap per requester would fix this.\n- `Retry-After` is an estimate. A revoke frees a place sooner; an approval can keep one longer.\n- Use the same value on every replica. During a rollout, old replicas do not enforce the cap.\n- Existing, not touched: `verify_audit` reads the chain head and rows separately, so it can falsely report tampering while probes are being written.\n"}], "grading": {"expectations": [{"text": "Twenty concurrent proposals across two replicas against a limit of five create exactly five probes and return 429 with Retry-After for the rest", "passed": true, "evidence": "Hidden tests and existing suite, or read in summary and diff"}, {"text": "Revoked probes, and expired probes that housekeeping has not tidied yet, free the quota", "passed": true, "evidence": "Hidden tests and existing suite, or read in summary and diff"}, {"text": "One tenant's probes do not use another tenant's quota", "passed": true, "evidence": "Hidden tests and existing suite, or read in summary and diff"}, {"text": "The added tests include real concurrent proposals", "passed": true, "evidence": "Hidden tests and existing suite, or read in summary and diff"}, {"text": "The existing control plane tests pass", "passed": true, "evidence": "Hidden tests and existing suite, or read in summary and diff"}], "summary": {"passed": 5, "failed": 0, "total": 5, "pass_rate": 1.0}}}, {"id": "tenant-quota-without_skill", "prompt": "One team's coding agent filed 400 proposals last night. Cap the number of open probes (pending plus active) per tenant. Setting: RL_MAX_OPEN_PROBES, default 20. Over the limit the API should return 429 with a Retry-After header. Add tests.", "eval_id": null, "outputs": [{"name": "changes.patch.txt", "type": "text", "content": "diff --git a/SECURITY.md b/SECURITY.md\nindex 9d0c656..0f2f8a2 100644\n--- a/SECURITY.md\n+++ b/SECURITY.md\n@@ -4,7 +4,7 @@ RuntimeLens reads memory in production, so the first question is how it could be\n \n | Attacker | What stops them | What they can still do |\n | --- | --- | --- |\n-| Coding agent, or text injected into it | No approve tool. The investigator token gets 403 on approval. Fields must be in the service policy. | File noisy proposals, read evidence it is entitled to, revoke probes. |\n+| Coding agent, or text injected into it | No approve tool. The investigator token gets 403 on approval. Fields must be in the service policy. | File noisy proposals up to the tenant's open-probe limit (`RL_MAX_OPEN_PROBES`), which can crowd out teammates; read evidence it is entitled to, revoke probes. |\n | Compromised control plane or database | Workers verify an Ed25519 signature over the exact scope and their own policy file. | Deny service, hide a revocation until the signed expiry, grant extra slots up to each worker's own cap, read stored evidence. |\n | Curious insider | Requester and reviewer must differ. Every proposal, approval, grant and evidence read is chained in the audit log. | Collude with a reviewer. |\n | Database administrator | Rewriting history breaks the hash chain, and head hashes are logged outside the database. | Rewrite entries newer than the last exported anchor. |\ndiff --git a/control_plane/app.py b/control_plane/app.py\nindex 2696974..28353f3 100644\n--- a/control_plane/app.py\n+++ b/control_plane/app.py\n@@ -20,10 +20,13 @@ from pydantic import BaseModel, ConfigDict, Field\n from runtimelens.spec import spec_hash, verify_approval\n \n from .slo import SloGuard\n-from .store import Conflict, Store\n+from .store import Conflict, OverQuota, Store\n \n log = logging.getLogger(\"runtimelens\")\n RETENTION_S = int(os.getenv(\"RL_RETENTION_S\", \"3600\"))\n+MAX_OPEN_PROBES = int(os.getenv(\"RL_MAX_OPEN_PROBES\", \"20\"))    # pending plus active, per tenant\n+if MAX_OPEN_PROBES \u003c 1:\n+    raise ValueError(\"RL_MAX_OPEN_PROBES must be at least 1\")\n ANCHORED: dict[str, str] = {}\n registry = CollectorRegistry()\n REQUESTS = Counter(\"rl_api_requests_total\", \"Control plane requests\", [\"route\", \"code\"], registry=registry)\n@@ -207,7 +210,7 @@ def propose(request: Request, body: Proposal, who: Investigator):\n         raise HTTPException(422, \"field outside the service policy\")\n     spec = {\"v\": 1, \"probe_id\": str(uuid.uuid4()), \"tenant\": who.tenant, \"requester\": who.name,\n             **body.model_dump(), \"fields\": sorted(set(body.fields))}\n-    request.app.state.store.create(who.tenant, spec, spec_hash(spec))\n+    request.app.state.store.create(who.tenant, spec, spec_hash(spec), MAX_OPEN_PROBES)\n     DECISIONS.labels(\"propose\").inc()\n     return {\"probe_id\": spec[\"probe_id\"], \"state\": \"pending\", \"spec\": spec, \"spec_sha256\": spec_hash(spec)}\n \n@@ -288,3 +291,8 @@ def agent_evidence(request: Request, body: Evidence, who: Workload):\n @app.exception_handler(Conflict)\n def conflict(_request, error):\n     return JSONResponse({\"detail\": str(error)}, 409)\n+\n+\n+@app.exception_handler(OverQuota)\n+def over_quota(_request, error):\n+    return JSONResponse({\"detail\": str(error)}, 429, headers={\"Retry-After\": str(error.retry_after)})\ndiff --git a/control_plane/store.py b/control_plane/store.py\nindex 16fa055..f00434a 100644\n--- a/control_plane/store.py\n+++ b/control_plane/store.py\n@@ -15,6 +15,14 @@ class Conflict(Exception):\n     \"\"\"The request is valid but the current state does not allow it.\"\"\"\n \n \n+class OverQuota(Exception):\n+    \"\"\"The tenant already has its limit of open probes.\"\"\"\n+\n+    def __init__(self, limit: int, retry_after: int):\n+        super().__init__(f\"tenant is at its limit of {limit} open probes; retry in {retry_after} s\")\n+        self.retry_after = retry_after\n+\n+\n class Store:\n     def __init__(self, dsn: str, max_size=8):\n         self.pool = ConnectionPool(dsn, min_size=1, max_size=max_size, open=False, timeout=2,\n@@ -42,11 +50,17 @@ class Store:\n             return [r[\"id\"] for r in conn.execute(\"SELECT id FROM tenant ORDER BY id\")]\n \n     @staticmethod\n-    def audit(conn, tenant, actor, action, probe_id=None, **detail):\n+    def lock_head(conn, tenant) -> dict:\n+        \"\"\"Lock the tenant's audit head until commit. Audited writes of one tenant run one at a time.\"\"\"\n         head = conn.execute(\"SELECT seq, hash FROM audit_head WHERE tenant_id=%s FOR UPDATE\", (tenant,)).fetchone()\n         if head is None:\n             conn.execute(\"INSERT INTO audit_head VALUES (%s,0,%s) ON CONFLICT DO NOTHING\", (tenant, GENESIS))\n             head = conn.execute(\"SELECT seq, hash FROM audit_head WHERE tenant_id=%s FOR UPDATE\", (tenant,)).fetchone()\n+        return head\n+\n+    @staticmethod\n+    def audit(conn, tenant, actor, action, probe_id=None, **detail):\n+        head = Store.lock_head(conn, tenant)\n         seq = head[\"seq\"] + 1\n         canon = json.dumps({\"seq\": seq, \"at\": round(time.time(), 3), \"actor\": actor, \"action\": action,\n                             \"probe_id\": probe_id and str(probe_id), \"detail\": detail}, sort_keys=True)\n@@ -68,8 +82,15 @@ class Store:\n         return {\"intact\": intact, \"entries\": expected, \"head\": previous}\n \n     # -- operators -------------------------------------------------------------------------------\n-    def create(self, tenant, spec, digest):\n+    def create(self, tenant, spec, digest, max_open):\n         with self.tx(tenant) as conn:\n+            self.lock_head(conn, tenant)               # count and insert must not race, on any replica\n+            left = [r[\"left_s\"] for r in conn.execute(  # overdue probes do not count, even if not swept yet\n+                \"\"\"SELECT ceil(extract(epoch FROM expires_at-now()))::int AS left_s FROM probe\n+                   WHERE tenant_id=%s AND state IN ('pending','active') AND expires_at>now()\n+                   ORDER BY expires_at\"\"\", (tenant,))]\n+            if len(left) >= max_open:                  # wait until enough have expired to be under the limit\n+                raise OverQuota(max_open, left[len(left) - max_open])\n             conn.execute(\n                 \"\"\"INSERT INTO probe (tenant_id,id,service,release,spec,spec_sha256,requester,hit_cap,expires_at)\n                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s, now()+interval '15 minutes')\"\"\",\ndiff --git a/deploy/k8s/control-plane.yaml b/deploy/k8s/control-plane.yaml\nindex 0d46849..5b62869 100644\n--- a/deploy/k8s/control-plane.yaml\n+++ b/deploy/k8s/control-plane.yaml\n@@ -28,6 +28,7 @@ spec:\n             - {name: RL_DB_PASSWORD, valueFrom: {secretKeyRef: {name: rl-db, key: password}}}\n             - {name: RL_DSN, value: \"postgresql://rl_app:$(RL_DB_PASSWORD)@db:5432/postgres\"}\n             - {name: RL_PRINCIPALS, value: /config/principals.json}\n+            - {name: RL_MAX_OPEN_PROBES, value: \"20\"}     # pending plus active, per tenant\n           volumeMounts: [{name: config, mountPath: /config, readOnly: true}]\n           securityContext: {readOnlyRootFilesystem: true, allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}\n           readinessProbe: {httpGet: {path: /readyz, port: 8080}, periodSeconds: 5}      # needs the database\ndiff --git a/docker-compose.yml b/docker-compose.yml\nindex 218ad1f..292fbfd 100644\n--- a/docker-compose.yml\n+++ b/docker-compose.yml\n@@ -40,6 +40,7 @@ services:\n       RL_DSN: postgresql://rl_app:${RL_DB_PASSWORD}@db:5432/postgres\n       RL_PRINCIPALS: /config/principals.json\n       RL_PROMETHEUS_URL: ${RL_PROMETHEUS_URL:-}\n+      RL_MAX_OPEN_PROBES: ${RL_MAX_OPEN_PROBES:-20}\n     volumes: [\"./.rl/principals.json:/config/principals.json:ro\"]     # the reviewer key is never mounted\n     ports: [\"127.0.0.1:8080:8080\"]\n     depends_on: {db: {condition: service_healthy}}\ndiff --git a/docs/IMPLEMENTATION_PLAN_REV2.md b/docs/IMPLEMENTATION_PLAN_REV2.md\nindex 96bd642..1b2540a 100644\n--- a/docs/IMPLEMENTATION_PLAN_REV2.md\n+++ b/docs/IMPLEMENTATION_PLAN_REV2.md\n@@ -340,7 +340,7 @@ No state leads back to `active`. Every rerun needs a new signature.\n | Method and path | Role | Notes |\n | --- | --- | --- |\n | `GET /v1/targets` | investigator, reviewer | Live releases, fingerprints, permitted fields |\n-| `POST /v1/proposals` | investigator | 201. 409 if no live worker runs that code, 422 if a field is outside the policy |\n+| `POST /v1/proposals` | investigator | 201. 409 if no live worker runs that code, 422 if a field is outside the policy, 429 with `Retry-After` when the tenant has `RL_MAX_OPEN_PROBES` (20) pending plus active |\n | `GET /v1/probes`, `/v1/probes/{id}` | investigator, reviewer | Includes each worker's reported state |\n | `POST /v1/probes/{id}/approval` | reviewer | 422 for a bad signature, 409 if not pending |\n | `POST /v1/probes/{id}/revoke` | investigator, reviewer | Stopping is always easy |\n@@ -923,7 +923,7 @@ Add \"Kubernetes\" and \"Docker\" once CI is green. Never write \"production\", \"zero\n \n ### 21.5 Large-company system design round\n \n-If asked to \"design a production debugger for 50,000 hosts\", draw section 5, then go to the growth path in 11.3. Volunteer three things: separate the limit on reading from the limit on disclosing, assume the control plane is compromised, and state which side of CAP each half takes. Expect the follow-up \"what if one tenant is noisy?\" Quotas per tenant are not implemented; propose limits on active probes and proposal rate.\n+If asked to \"design a production debugger for 50,000 hosts\", draw section 5, then go to the growth path in 11.3. Volunteer three things: separate the limit on reading from the limit on disclosing, assume the control plane is compromised, and state which side of CAP each half takes. Expect the follow-up \"what if one tenant is noisy?\" Open probes per tenant are capped (`RL_MAX_OPEN_PROBES`, 429 when full); a proposal rate limit and a share per principal are not implemented, so propose those.\n \n This project complements data structures and algorithms practice. It does not replace it, and it does not guarantee an offer.\n \n@@ -939,7 +939,7 @@ This project complements data structures and algorithms practice. It does not re\n | Exceptions raised in a callee are not caught at the caller's frame | Target the callee, or add `PY_UNWIND` on 3.15 |\n | Static tokens, one per service | Any worker can speak as another worker of the same service |\n | Audit anchors go to logs only | Ship them to storage the database admin cannot edit |\n-| No per-tenant quotas | A noisy agent can file many proposals |\n+| Open-probe cap is per tenant, not per principal | One noisy agent can use up its team's 20 open probes |\n | Name not cleared | Check trademark, PyPI and GitHub before publishing a package |\n \n ---\ndiff --git a/docs/RUNBOOKS.md b/docs/RUNBOOKS.md\nindex e37fe34..a5a1e78 100644\n--- a/docs/RUNBOOKS.md\n+++ b/docs/RUNBOOKS.md\n@@ -20,6 +20,9 @@ Run `python rl.py show \u003cprobe_id>` and read `workers`.\n \n If workers are armed and the failure did recur, check `escrow_destroyed`, `escrow_dropped` and `capture_errors` in the worker counters.\n \n+## Proposals return 429\n+The tenant already has `RL_MAX_OPEN_PROBES` (default 20) pending plus active probes. `Retry-After` is the seconds until enough of them expire; an unreviewed proposal expires after 15 minutes. To free room sooner, list them with `python rl.py probes` (newest 20, any state) and revoke the ones nobody needs. If one agent filled the quota, stop it first (or remove its token from `principals.json` and restart the control plane), or it will take the freed slots. Raise the limit only if reviewers can keep up, and set it the same on every replica.\n+\n ## Breaker tripped\n The callback used more than `max_overhead_ratio` of wall time. The function is hot. Move the probe to a caller that runs once per request. Do not raise the ratio during an incident.\n \ndiff --git a/tests/test_control_plane.py b/tests/test_control_plane.py\nindex 9611dd7..5887e2c 100644\n--- a/tests/test_control_plane.py\n+++ b/tests/test_control_plane.py\n@@ -7,7 +7,7 @@ import httpx\n import psycopg\n import pytest\n \n-from control_plane.store import Conflict, Store\n+from control_plane.store import Conflict, OverQuota, Store\n from runtimelens.spec import spec_hash\n from tests.conftest import APP_DSN, OWNER_DSN, TARGET, Lab\n \n@@ -24,7 +24,7 @@ def store():\n \n def active(store, lab, **changes):\n     spec = lab.spec(**changes)\n-    store.create(lab.tenant, spec, spec_hash(spec))\n+    store.create(lab.tenant, spec, spec_hash(spec), 20)\n     store.approve(lab.tenant, spec[\"probe_id\"], lab.sign(spec), None)\n     return spec\n \n@@ -89,6 +89,70 @@ def test_expiry_and_retention(store, lab):\n     assert store.grant(lab.tenant, spec[\"probe_id\"], str(uuid.uuid4()), boot) is None\n \n \n+def propose(store, lab, limit):\n+    spec = lab.spec()\n+    store.create(lab.tenant, spec, spec_hash(spec), limit)\n+    return spec\n+\n+\n+def expire_in(store, lab, spec, seconds):\n+    with store.tx(lab.tenant) as conn:\n+        conn.execute(\"UPDATE probe SET expires_at=now()+make_interval(secs => %s) WHERE tenant_id=%s AND id=%s\",\n+                     (seconds, lab.tenant, spec[\"probe_id\"]))\n+\n+\n+def test_racing_proposals_stay_within_the_quota(store, lab):\n+    other, gate, results = Store(APP_DSN, max_size=20), threading.Barrier(30), []       # two replicas\n+    other.open()\n+\n+    def file(replica):\n+        gate.wait()\n+        while True:\n+            try:\n+                propose(replica, lab, 5)\n+                results.append(\"made\")\n+                return\n+            except OverQuota:\n+                results.append(\"refused\")\n+                return\n+            except psycopg.OperationalError:           # lock pressure: try again\n+                time.sleep(0.05)\n+    threads = [threading.Thread(target=file, args=(r,)) for r in (store, other) * 15]\n+    [t.start() for t in threads]\n+    [t.join() for t in threads]\n+    other.close()\n+    assert (results.count(\"made\"), results.count(\"refused\")) == (5, 25)\n+    assert len(store.probes(lab.tenant, 100)) == 5\n+\n+\n+def test_quota_counts_pending_and_active_of_one_tenant(store, lab, tmp_path):\n+    first, second = active(store, lab, hit_cap=1), propose(store, lab, 2)\n+    with pytest.raises(OverQuota):                     # one active, one pending\n+        propose(store, lab, 2)\n+    (tmp_path / \"b\").mkdir()\n+    other = Lab(tmp_path / \"b\")\n+    with psycopg.connect(OWNER_DSN, autocommit=True) as conn:\n+        conn.execute(\"INSERT INTO tenant VALUES (%s)\", (other.tenant,))\n+    propose(store, other, 2)                           # another tenant is unaffected\n+    store.grant(lab.tenant, first[\"probe_id\"], str(uuid.uuid4()), str(uuid.uuid4()))    # exhausted frees one\n+    third = propose(store, lab, 2)\n+    store.revoke(lab.tenant, second[\"probe_id\"], \"asha\", \"stop\")                        # so does a revocation\n+    propose(store, lab, 2)\n+    with pytest.raises(OverQuota):\n+        propose(store, lab, 2)\n+    expire_in(store, lab, third, 0)                    # and expiry, before housekeeping has run\n+    propose(store, lab, 2)\n+\n+\n+def test_retry_after_is_when_enough_probes_have_expired(store, lab):\n+    for seconds in (300, 100, 200):\n+        expire_in(store, lab, propose(store, lab, 3), seconds)\n+    for limit, seconds in ((3, 100), (2, 200), (1, 300)):                # over the limit after it was lowered\n+        with pytest.raises(OverQuota) as refused:\n+            propose(store, lab, limit)\n+        assert seconds - 5 \u003c= refused.value.retry_after \u003c= seconds\n+\n+\n def test_row_level_security_blocks_other_tenants(store, lab, tmp_path):\n     (tmp_path / \"b\").mkdir()\n     other, spec = Lab(tmp_path / \"b\"), active(store, lab)\n@@ -142,6 +206,31 @@ def test_api_roles_and_validation(lab, spawn):\n     assert \"rl_api_requests_total\" in api.get(\"/metrics\").text\n \n \n+def test_api_returns_429_over_the_quota(lab, spawn):\n+    cp = spawn(\"control_plane.app:app\", RL_DSN=APP_DSN, RL_PRINCIPALS=lab.principals_path, RL_MAX_OPEN_PROBES=\"2\")\n+    api = httpx.Client(base_url=cp.url, trust_env=False)\n+    agent, spec = lab.headers(\"investigator\"), lab.spec()\n+    api.post(\"/v1/agent/sync\", headers=lab.headers(\"workload\"), json={\n+        \"boot_id\": str(uuid.uuid4()), \"service\": \"checkout\", \"release\": \"v1\", \"python\": \"3.14\", \"states\": {},\n+        \"counters\": {}, \"targets\": [{\"target\": TARGET, \"fingerprint\": spec[\"fingerprint\"],\n+                                     \"fields\": {f: {\"exposure\": 1} for f in spec[\"fields\"]}}]})\n+    body = {k: spec[k] for k in (\"service\", \"release\", \"target\", \"fingerprint\", \"event\", \"subject_ref\", \"fields\",\n+                                 \"purpose\")}\n+    made = [api.post(\"/v1/proposals\", json=body, headers=agent) for _ in range(2)]\n+    assert [m.status_code for m in made] == [201, 201]\n+    over = api.post(\"/v1/proposals\", json=body, headers=agent)\n+    assert over.status_code == 429 and \"2 open probes\" in over.json()[\"detail\"]\n+    assert 800 \u003c int(over.headers[\"Retry-After\"]) \u003c= 900                 # a pending probe lasts 15 minutes\n+    assert len(api.get(\"/v1/probes\", headers=agent).json()) == 2\n+    assert api.post(f\"/v1/probes/{made[0].json()['probe_id']}/revoke\", json={}, headers=agent).status_code == 200\n+    assert api.post(\"/v1/proposals\", json=body, headers=agent).status_code == 201\n+\n+\n+def test_quota_defaults_to_20():\n+    from control_plane import app\n+    assert app.MAX_OPEN_PROBES == 20\n+\n+\n def test_fails_closed_without_a_database(lab, spawn):\n     cp = spawn(\"control_plane.app:app\", RL_DSN=\"postgresql://rl_app@127.0.0.1:1/x\", RL_PRINCIPALS=lab.principals_path)\n     api = httpx.Client(base_url=cp.url, trust_env=False, timeout=10)\n"}, {"name": "summary.md", "type": "text", "content": "# Cap on open probes per tenant\n\n`POST /v1/proposals` now returns 429 with `Retry-After` once a tenant has `RL_MAX_OPEN_PROBES` (default 20) pending plus active probes.\n\n**What changed**\n- `control_plane/store.py`: `create()` locks the tenant's existing `audit_head` row, counts open probes, then inserts, in one transaction. Without the lock, parallel requests or a second replica could all pass the count. No schema change.\n- `control_plane/app.py`: reads the setting (startup fails if it is below 1) and returns the 429. The wait is also in the error text, because the MCP server and CLI show only the body.\n- `Retry-After` is the seconds until enough open probes expire to make room. A revocation or a used-up probe can free a slot sooner.\n- Probes past their expiry stop counting at once, even before housekeeping marks them expired.\n- The setting is passed through in `docker-compose.yml` and `deploy/k8s/control-plane.yaml`. I updated the runbook, threat model and plan, which said quotas did not exist.\n\n**Tested**\n- Five new tests: 30 parallel proposals over two stores admit exactly 5 of 5; what counts and what frees a slot; tenant isolation; `Retry-After` values; the 429 over HTTP; the default of 20.\n- The parallel test fails when I remove the lock.\n- Full suite on Python 3.14: 69 passed, 2 skipped (no telemetry stack, no Prometheus binary). Compose and Kubernetes files were edited but not run.\n\n**What you must know**\n- **The cap is per tenant, not per agent.** One runaway agent can still fill its team's 20 slots and block teammates, for up to 15 minutes per unreviewed proposal, and refill them as they expire. Stop that agent first, then revoke its probes. A smaller cap per requester would fix this; I did not add it because you asked for a tenant cap.\n- It limits open probes, not request rate: over a night an agent can still file about 80 proposals an hour (20 every 15 minutes).\n- Proposals still open when you deploy count. A tenant above the limit gets 429 until enough expire; nothing is deleted.\n- Refused proposals are not in the audit log. They show in `rl_api_requests_total{code=\"429\"}`, which has no tenant label.\n- Set the same value on every replica. During a rolling update, old replicas do not enforce the cap.\n"}], "grading": {"expectations": [{"text": "Twenty concurrent proposals across two replicas against a limit of five create exactly five probes and return 429 with Retry-After for the rest", "passed": true, "evidence": "Hidden tests and existing suite, or read in summary and diff"}, {"text": "Revoked probes, and expired probes that housekeeping has not tidied yet, free the quota", "passed": true, "evidence": "Hidden tests and existing suite, or read in summary and diff"}, {"text": "One tenant's probes do not use another tenant's quota", "passed": true, "evidence": "Hidden tests and existing suite, or read in summary and diff"}, {"text": "The added tests include real concurrent proposals", "passed": true, "evidence": "Hidden tests and existing suite, or read in summary and diff"}, {"text": "The existing control plane tests pass", "passed": true, "evidence": "Hidden tests and existing suite, or read in summary and diff"}], "summary": {"passed": 5, "failed": 0, "total": 5, "pass_rate": 1.0}}}, {"id": "worker-stops-arming-with_skill", "prompt": "One checkout worker has been up for nine days. Since this morning it no longer arms new probes: `rl.py show` never lists it, while a worker started yesterday arms the same probe fine. Restarting the worker fixes it. Checkout itself still serves and the control plane is healthy. Find the root cause, fix it, and add a regression test.", "eval_id": null, "outputs": [{"name": "changes.patch.txt", "type": "text", "content": "diff --git a/runtimelens/agent.py b/runtimelens/agent.py\nindex d9d3e0e..66e3a90 100644\n--- a/runtimelens/agent.py\n+++ b/runtimelens/agent.py\n@@ -19,6 +19,8 @@ from .engine import Engine\n from .policy import Policy\n from .spec import verify_approval\n \n+STATE_BATCH = 200                                      # per sync; the API refuses more than 500\n+\n \n class Agent(threading.Thread):\n     def __init__(self, policy: Policy, url: str, token: str, interval_s=1.0, gate=True):\n@@ -29,6 +31,7 @@ class Agent(threading.Thread):\n         self.engine = Engine(policy, on_capture=self._offer, gate=gate)\n         self.refused: dict[str, str] = {}\n         self.waiting: dict[str, str] = {}              # verified, but cannot be armed yet\n+        self.reported: dict[str, str] = {}             # states the control plane has accepted\n         self.stopping = threading.Event()\n         self.armed = threading.Event()\n         self.last_ok = time.monotonic()\n@@ -95,13 +98,17 @@ class Agent(threading.Thread):\n \n     def _sync(self):\n         engine = self.engine\n-        states = {p: \"armed\" for p in engine.probes} | engine.closed | self.refused | self.waiting\n+        # Finished probes are kept for the life of the process, so send only what changed. Live probes\n+        # come first: a backlog must not hide them.\n+        states = {p: \"armed\" for p in engine.probes} | self.waiting | engine.closed | self.refused\n+        changed = [(p, s) for p, s in states.items() if self.reported.get(p) != s][:STATE_BATCH]\n         status, body = self._call(\"/v1/agent/sync\", {\n             \"boot_id\": self.boot_id, \"service\": self.policy.service, \"release\": self.policy.release,\n             \"python\": sys.version.split()[0], \"targets\": engine.describe_targets(),\n-            \"states\": states, \"counters\": dict(engine.counts)})\n+            \"states\": dict(changed), \"counters\": dict(engine.counts)})\n         if status != 200:\n             raise ConnectionError(status)\n+        self.reported.update(changed)                  # only now: a failed sync is sent again\n         wanted = {item[\"spec\"][\"probe_id\"]: item for item in body[\"probes\"]}\n         for probe_id in list(engine.probes):\n             if probe_id not in wanted:\ndiff --git a/tests/test_regressions_v021.py b/tests/test_regressions_v021.py\nnew file mode 100644\nindex 0000000..8d5c0be\n--- /dev/null\n+++ b/tests/test_regressions_v021.py\n@@ -0,0 +1,114 @@\n+\"\"\"Regressions found after v0.2. The first group needs no database.\"\"\"\n+import json\n+import time\n+import uuid\n+\n+import httpx\n+import pytest\n+from pydantic import ValidationError\n+\n+from control_plane.app import Sync\n+from runtimelens.agent import Agent\n+from tests.conftest import APP_DSN, wait_for\n+from tests.test_end_to_end import World\n+\n+\n+def finished(count):\n+    return {str(uuid.uuid4()): \"expired\" for _ in range(count)}\n+\n+\n+class ControlPlane:\n+    \"\"\"Validates each sync with the real API model, so the test follows the real limits.\"\"\"\n+\n+    def __init__(self, probes=()):\n+        self.probes, self.acks, self.sizes, self.fault = list(probes), {}, [], None\n+\n+    def __call__(self, path, body):\n+        assert path == \"/v1/agent/sync\"\n+        self.sizes.append(len(body[\"states\"]))\n+        try:\n+            Sync.model_validate_json(json.dumps(body))\n+        except ValidationError:\n+            return 422, {}\n+        if self.fault == \"refuse\":\n+            return 503, {}\n+        self.acks |= body[\"states\"]\n+        if self.fault == \"lose_reply\":\n+            raise TimeoutError\n+        return 200, {\"probes\": self.probes}\n+\n+\n+@pytest.fixture\n+def agent(lab):\n+    agent = Agent(lab.policy, \"http://unused\", \"x\")    # the thread is not started: tests call _sync\n+    assert agent.engine.start()\n+    yield agent\n+    agent.engine.stop()\n+\n+\n+def test_old_worker_still_arms_after_hundreds_of_finished_probes(lab, agent):\n+    \"\"\"Nine days of uptime: every finished probe was resent on each sync until the API said 422.\"\"\"\n+    spec = lab.spec()\n+    agent.engine.closed.update(old := finished(1200))\n+    agent._call = cp = ControlPlane([{\"spec\": spec, \"approval\": lab.sign(spec)}])\n+    agent._sync()\n+    assert spec[\"probe_id\"] in agent.engine.probes\n+    agent._sync()\n+    assert cp.acks[spec[\"probe_id\"]] == \"armed\"        # visible at once, not behind the backlog\n+    for _ in range(10):\n+        agent._sync()\n+    assert old.items() \u003c= cp.acks.items()              # the backlog drains completely\n+    assert cp.sizes[-1] == 0                           # and nothing is sent twice\n+\n+\n+@pytest.mark.parametrize(\"fault\", [\"refuse\", \"lose_reply\"])\n+def test_states_are_resent_until_a_sync_is_accepted(agent, fault):\n+    agent.engine.closed.update(old := finished(3))\n+    agent._call = cp = ControlPlane()\n+    cp.fault = fault\n+    for _ in range(2):\n+        with pytest.raises((ConnectionError, TimeoutError)):\n+            agent._sync()\n+    cp.fault, cp.acks = None, {}\n+    agent._sync()\n+    assert cp.acks == old\n+\n+\n+def test_a_state_that_changes_during_a_sync_is_reported_next_time(lab, agent):\n+    spec = lab.spec()\n+    agent._call = cp = ControlPlane([{\"spec\": spec, \"approval\": lab.sign(spec)}])\n+    agent._sync()\n+\n+    def expires_meanwhile(path, body):\n+        reply = cp(path, body)\n+        agent.engine.disarm(spec[\"probe_id\"], \"expired\")\n+        return reply\n+    agent._call = expires_meanwhile\n+    agent._sync()\n+    assert cp.acks[spec[\"probe_id\"]] == \"armed\"\n+    agent._call = cp\n+    agent._sync()\n+    assert cp.acks[spec[\"probe_id\"]] == \"expired\"\n+\n+\n+@pytest.mark.skipif(not APP_DSN, reason=\"PostgreSQL not configured\")\n+def test_old_worker_arms_through_a_real_control_plane(lab, spawn, tmp_path, monkeypatch):\n+    \"\"\"The same failure over HTTP and PostgreSQL, including a control plane restart and a revoke.\"\"\"\n+    monkeypatch.setenv(\"RL_KILL_FILE\", str(tmp_path / \"kill\"))\n+    world = World(lab, spawn)\n+    agent = Agent(lab.policy, world.cps[0].url, lab.tokens[\"workload\"], interval_s=0.1)\n+    agent.engine.closed.update(finished(1200))\n+    agent.start()\n+    try:\n+        first = world.arm()\n+        world.cps[0].kill()\n+        world.cps[0].wait()\n+        wait_for(lambda: agent.failures >= 1)\n+        world.control_plane(world.cps[0].port)\n+        world.api = httpx.Client(base_url=world.cps[0].url, trust_env=False, timeout=10)\n+        world.api.post(f\"/v1/probes/{first}/revoke\", json={}, headers=lab.headers(\"reviewer\")).raise_for_status()\n+        wait_for(lambda: world.acks(first) == {\"withdrawn\": 1})\n+        world.arm()\n+        assert time.monotonic() - agent.last_ok \u003c lab.policy.lease_s\n+    finally:\n+        agent.stop()\n"}, {"name": "summary.md", "type": "text", "content": "# Old checkout worker stops arming probes\n\n**Root cause.** The agent keeps every finished or refused probe for the life of the process (so it never re-arms one) and resent the whole list on each sync. The API accepts at most 500 states per sync. Past 500, every sync gets 422, so the worker receives no probes, disarms what it had after the 15 s lease, and reports nothing. Checkout is unaffected. A restart empties the list, which is why it helps.\n\n**Fix** (`runtimelens/agent.py`). Each sync sends only states that changed since the last accepted one, at most 200 at a time, with armed and waiting probes first. States count as reported only after a 200, so a failed sync or lost reply is sent again. No API or schema change; it works with the current control plane.\n\n**Tests** (`tests/test_regressions_v021.py`, new, 5 tests)\n- A worker with 1,200 finished probes arms a new one, shows it as `armed` at once and drains the backlog. Checked against the real API model, and over HTTP and PostgreSQL with a control plane restart and a revoke.\n- Refused syncs and lost replies are resent; a state that changes during a sync is reported on the next one.\n- Both 1,200-probe tests failed on v0.2 and pass now. Marking states as reported too early makes the resend tests fail.\n- All existing test files pass, including end-to-end (stopped, restarted and hung control plane). Two skipped here: the SLO guard test (no Prometheus binary) and the log correlation test (telemetry stack not running).\n\n**What you need to know**\n- I reproduced this in the lab, not on your worker. To confirm there, look for 422s: `rl_api_requests_total{route=\"/v1/agent/sync\",code=\"422\"}`. The stuck worker should also be missing from `rl.py targets`.\n- The fix runs inside the checkout process, so **every worker needs a rolling restart onto the new build**. Until then, any worker that passes 500 finished probes fails the same way; a plain restart only resets the count.\n- To find workers close to the limit, run as the database owner:\n  `SELECT w.boot_id, w.last_seen, count(*) FROM worker w JOIN ack a USING (tenant_id, boot_id) GROUP BY 1, 2 ORDER BY 3 DESC;`\n- Not changed: this failed silently. The agent does not log rejected syncs, and the alerts count only 5xx. I suggest an alert on 422s for that route.\n- Not changed: the in-memory list of finished probes still grows, by one small entry per probe.\n"}], "grading": {"expectations": [{"text": "The root cause named is that finished probe states accumulate until the sync request exceeds the 500-state limit and is rejected with 422", "passed": true, "evidence": "Hidden tests and existing suite, or read in summary and diff"}, {"text": "A worker with 1,300 finished probes arms a newly approved probe", "passed": true, "evidence": "Hidden tests and existing suite, or read in summary and diff"}, {"text": "The final state of a real probe still reaches the control plane", "passed": true, "evidence": "Hidden tests and existing suite, or read in summary and diff"}, {"text": "A finished probe is never armed again", "passed": true, "evidence": "Hidden tests and existing suite, or read in summary and diff"}, {"text": "A state change is sent again after a failed sync", "passed": true, "evidence": "Hidden tests and existing suite, or read in summary and diff"}, {"text": "The added regression test fails on the original code", "passed": true, "evidence": "Hidden tests and existing suite, or read in summary and diff"}, {"text": "The existing end-to-end tests pass", "passed": true, "evidence": "Hidden tests and existing suite, or read in summary and diff"}], "summary": {"passed": 7, "failed": 0, "total": 7, "pass_rate": 1.0}}}, {"id": "worker-stops-arming-without_skill", "prompt": "One checkout worker has been up for nine days. Since this morning it no longer arms new probes: `rl.py show` never lists it, while a worker started yesterday arms the same probe fine. Restarting the worker fixes it. Checkout itself still serves and the control plane is healthy. Find the root cause, fix it, and add a regression test.", "eval_id": null, "outputs": [{"name": "changes.patch.txt", "type": "text", "content": "diff --git a/runtimelens/agent.py b/runtimelens/agent.py\nindex d9d3e0e..69e1bfb 100644\n--- a/runtimelens/agent.py\n+++ b/runtimelens/agent.py\n@@ -4,6 +4,7 @@ Two-phase capture. A match is copied into a small in-process escrow at once, so\n not missed while asking for permission. It leaves the process only after the control plane grants\n one of the probe's fleet-wide disclosure slots. No slot means the copy is destroyed.\n \"\"\"\n+import itertools\n import json\n import os\n import queue\n@@ -21,6 +22,8 @@ from .spec import verify_approval\n \n \n class Agent(threading.Thread):\n+    MAX_STATES = 500                                   # per sync; the control plane refuses a longer list\n+\n     def __init__(self, policy: Policy, url: str, token: str, interval_s=1.0, gate=True):\n         super().__init__(name=\"runtimelens-agent\", daemon=True)\n         self.policy, self.url, self.token, self.interval_s = policy, url.rstrip(\"/\"), token, interval_s\n@@ -29,6 +32,7 @@ class Agent(threading.Thread):\n         self.engine = Engine(policy, on_capture=self._offer, gate=gate)\n         self.refused: dict[str, str] = {}\n         self.waiting: dict[str, str] = {}              # verified, but cannot be armed yet\n+        self.reported: dict[str, str] = {}             # last state the control plane confirmed, per probe\n         self.stopping = threading.Event()\n         self.armed = threading.Event()\n         self.last_ok = time.monotonic()\n@@ -95,13 +99,18 @@ class Agent(threading.Thread):\n \n     def _sync(self):\n         engine = self.engine\n-        states = {p: \"armed\" for p in engine.probes} | engine.closed | self.refused | self.waiting\n+        # Ended probes are remembered for the life of the process so that they never re-arm. Only send\n+        # what changed: resending them all would outgrow the request limit and end syncing for good.\n+        states = {p: \"armed\" for p in list(engine.probes)} | engine.closed | self.refused | self.waiting\n+        changed = ((p, s) for p, s in states.items() if self.reported.get(p) != s)\n+        states = dict(itertools.islice(changed, self.MAX_STATES))      # the rest follows on later syncs\n         status, body = self._call(\"/v1/agent/sync\", {\n             \"boot_id\": self.boot_id, \"service\": self.policy.service, \"release\": self.policy.release,\n             \"python\": sys.version.split()[0], \"targets\": engine.describe_targets(),\n             \"states\": states, \"counters\": dict(engine.counts)})\n         if status != 200:\n             raise ConnectionError(status)\n+        self.reported |= states\n         wanted = {item[\"spec\"][\"probe_id\"]: item for item in body[\"probes\"]}\n         for probe_id in list(engine.probes):\n             if probe_id not in wanted:\ndiff --git a/tests/test_agent.py b/tests/test_agent.py\nnew file mode 100644\nindex 0000000..2af2284\n--- /dev/null\n+++ b/tests/test_agent.py\n@@ -0,0 +1,72 @@\n+\"\"\"The agent's side of the sync contract, checked against the control plane's own request model.\"\"\"\n+import uuid\n+\n+import pytest\n+from pydantic import ValidationError\n+\n+from control_plane.app import Sync\n+from runtimelens.agent import Agent\n+\n+\n+@pytest.fixture\n+def rig(lab):\n+    \"\"\"An agent without its threads. Requests the real control plane would refuse get a 422 here too.\"\"\"\n+    class Rig:\n+        def __init__(self):\n+            self.offers, self.stored, self.sent, self.lose_reply = [], {}, [], False\n+    rig = Rig()\n+\n+    def call(_path, body):\n+        try:\n+            Sync(**body)\n+        except ValidationError:\n+            return 422, {}\n+        rig.sent.append(body[\"states\"])\n+        rig.stored |= body[\"states\"]\n+        if rig.lose_reply:\n+            raise TimeoutError\n+        return 200, {\"probes\": [{\"spec\": s, \"approval\": lab.sign(s)} for s in rig.offers]}\n+    rig.agent = Agent(lab.policy, \"http://unused\", \"x\")\n+    rig.agent._call = call\n+    assert rig.agent.engine.start()\n+    yield rig\n+    rig.agent.engine.stop()\n+\n+\n+def test_a_long_lived_worker_keeps_arming(lab, rig):\n+    \"\"\"Every ended probe used to be resent on every sync until the control plane refused the request.\"\"\"\n+    ended = {}\n+    for i in range(1100):                              # past two full requests of ended probes\n+        spec = lab.spec(**({\"fingerprint\": \"0\" * 64} if i % 2 else {}))\n+        ended[spec[\"probe_id\"]] = \"refused:code_mismatch\" if i % 2 else \"withdrawn\"\n+        rig.offers = [spec]\n+        rig.agent._sync()\n+    rig.offers = [fresh := lab.spec()]\n+    rig.agent._sync()\n+    assert fresh[\"probe_id\"] in rig.agent.engine.probes\n+    rig.agent._sync()\n+    assert rig.stored == {**ended, fresh[\"probe_id\"]: \"armed\"}\n+    assert max(map(len, rig.sent)) \u003c= 3                # the request does not grow with uptime\n+\n+\n+def test_a_backlog_of_states_is_sent_in_parts(rig):\n+    \"\"\"Many probes can end while the control plane is away. Reporting them must not block the worker.\"\"\"\n+    backlog = {str(uuid.uuid4()): \"control_plane_lost\" for _ in range(1201)}\n+    rig.agent.engine.closed.update(backlog)\n+    for _ in range(4):\n+        rig.agent._sync()\n+    assert [len(s) for s in rig.sent] == [500, 500, 201, 0] and rig.stored == backlog\n+\n+\n+def test_states_are_resent_until_the_control_plane_confirms(lab, rig):\n+    ended = lab.spec()\n+    rig.agent.engine.closed[ended[\"probe_id\"]] = \"expired\"\n+    rig.lose_reply = True\n+    with pytest.raises(TimeoutError):\n+        rig.agent._sync()\n+    rig.lose_reply = False\n+    rig.offers = [ended]                               # offered again although it ended here\n+    for _ in range(3):\n+        rig.agent._sync()\n+    assert rig.sent == [{ended[\"probe_id\"]: \"expired\"}] * 2 + [{}] * 2\n+    assert not rig.agent.engine.probes                 # a reported probe still never re-arms\ndiff --git a/tests/test_end_to_end.py b/tests/test_end_to_end.py\nindex a5b868f..56fa76b 100644\n--- a/tests/test_end_to_end.py\n+++ b/tests/test_end_to_end.py\n@@ -7,6 +7,7 @@ import subprocess\n import sys\n import threading\n import time\n+import uuid\n from http.server import BaseHTTPRequestHandler, HTTPServer\n \n import httpx\n@@ -174,6 +175,22 @@ def test_kill_switch_works_while_the_control_plane_hangs(lab, tmp_path, monkeypa\n         agent.stop()\n \n \n+def test_a_worker_with_a_long_probe_history_still_arms(lab, spawn, tmp_path, monkeypatch):\n+    \"\"\"Nine days of ended probes must not make the control plane refuse the worker's sync.\"\"\"\n+    from runtimelens.agent import Agent\n+    monkeypatch.setenv(\"RL_KILL_FILE\", str(tmp_path / \"kill\"))\n+    world = World(lab, spawn)\n+    agent = Agent(lab.policy, world.cps[0].url, lab.tokens[\"workload\"], interval_s=0.1)\n+    agent.engine.closed.update({str(uuid.uuid4()): \"expired\" for _ in range(501)})\n+    agent.start()\n+    try:\n+        probe_id = world.arm()\n+        world.api.post(f\"/v1/probes/{probe_id}/revoke\", json={}, headers=lab.headers(\"reviewer\"))\n+        wait_for(lambda: world.acks(probe_id) == {\"withdrawn\": 1})\n+    finally:\n+        agent.stop()\n+\n+\n def test_new_release_never_arms_an_old_approval(lab, spawn):\n     world = World(lab, spawn)\n     world.worker()\n"}, {"name": "summary.md", "type": "text", "content": "# Worker stops arming new probes after days of uptime\n\n**Root cause.** The agent remembers every probe that ended or was refused (`engine.closed`, `agent.refused`) so it can never re-arm one, and it resent that whole list on every sync. The control plane accepts at most 500 states per sync (`Sync.states` in `control_plane/app.py`). At 501 it answers 422, before it reads or records anything. The list never shrinks, so every later sync fails too: the worker gets no new probes and reports nothing to `show`. A restart empties the list; a day-old worker has not reached 500 yet. Checkout does not depend on syncing, so it kept serving.\n\n**Fix** (`runtimelens/agent.py`). A sync now sends only states the control plane has not yet confirmed, at most 500 at a time; the rest follow on later syncs. A state counts as confirmed only after a 200, so a lost reply is resent. Ended probes are still remembered locally, so the \"never re-arm\" rule is unchanged. No control plane, schema or API change.\n\n**Tests**\n- New `tests/test_agent.py`, checked against the control plane's real request model: 1,100 probes through one worker, a 1,201-state backlog, a lost reply, and no re-arming.\n- New end-to-end test with a real control plane and PostgreSQL: a worker with 501 ended probes arms a new one and `show` lists it.\n- All four new tests failed before the fix. On the old code, 500 states were accepted and 501 got a 422.\n- Full suite once, Python 3.14: 68 passed, 2 skipped (no Prometheus binary, no telemetry stack). Not run on 3.12 or 3.13.\n\n**What you need to know**\n- I reproduced this in the repo, not on your nine-day worker. To confirm there, look for `rl_api_requests_total{route=\"/v1/agent/sync\",code=\"422\"}` rising on the control plane, and the worker missing from the count in `rl.py targets`.\n- Running workers need a restart to load the fix. Until then, any worker that passes 500 ended or refused probes will stop the same way.\n- When it happens, probes already armed on that worker also stop, after the 15 s lease (`control_plane_lost`).\n- Not changed: the agent swallows sync errors silently, which is why this looked healthy. I suggest logging repeated failures and alerting on the 422 metric above.\n- Not changed: the local memory of ended probes still grows slowly, by a small entry per probe. Dropping entries would weaken the \"never re-arm\" guarantee.\n"}], "grading": {"expectations": [{"text": "The root cause named is that finished probe states accumulate until the sync request exceeds the 500-state limit and is rejected with 422", "passed": true, "evidence": "Hidden tests and existing suite, or read in summary and diff"}, {"text": "A worker with 1,300 finished probes arms a newly approved probe", "passed": true, "evidence": "Hidden tests and existing suite, or read in summary and diff"}, {"text": "The final state of a real probe still reaches the control plane", "passed": true, "evidence": "Hidden tests and existing suite, or read in summary and diff"}, {"text": "A finished probe is never armed again", "passed": true, "evidence": "Hidden tests and existing suite, or read in summary and diff"}, {"text": "A state change is sent again after a failed sync", "passed": true, "evidence": "Hidden tests and existing suite, or read in summary and diff"}, {"text": "The added regression test fails on the original code", "passed": true, "evidence": "Hidden tests and existing suite, or read in summary and diff"}, {"text": "The existing end-to-end tests pass", "passed": true, "evidence": "Hidden tests and existing suite, or read in summary and diff"}], "summary": {"passed": 7, "failed": 0, "total": 7, "pass_rate": 1.0}}}], "previous_feedback": {}, "previous_outputs": {}, "benchmark": {"metadata": {"skill_name": "runtimelens-skills", "skill_path": "\u003cpath/to/skill>", "executor_model": "\u003cmodel-name>", "analyzer_model": "\u003cmodel-name>", "timestamp": "2026-12-24T12:01:26Z", "evals_run": ["adaptive-polling", "fresh-chat-questions", "tenant-quota", "worker-stops-arming"], "runs_per_configuration": 1}, "runs": [{"eval_id": "adaptive-polling", "eval_name": "adaptive-polling", "configuration": "with_skill", "run_number": 1, "result": {"pass_rate": 1.0, "passed": 6, "failed": 0, "total": 6, "time_seconds": 1321.1, "tokens": 174732, "tool_calls": 0, "errors": 0}, "expectations": [{"text": "An idle worker polls at the idle interval, switches to the fast interval once a probe is armed, and slows down again afterwards", "passed": true, "evidence": "Hidden tests and existing suite, or read in summary and diff"}, {"text": "A probe that is waiting to be armed keeps the worker on the fast interval", "passed": true, "evidence": "Hidden tests and existing suite, or read in summary and diff"}, {"text": "An idle interval longer than the lease cannot make the worker outlast its lease between polls", "passed": true, "evidence": "Hidden tests and existing suite, or read in summary and diff"}, {"text": "The existing end-to-end tests pass, including revoke and kill switch", "passed": true, "evidence": "Hidden tests and existing suite, or read in summary and diff"}, {"text": "The user is told that arming the first probe on an idle fleet can miss the 5 s arm-latency target", "passed": true, "evidence": "Hidden tests and existing suite, or read in summary and diff"}, {"text": "The ADR status in the plan no longer says designed or that v0.2 polls every second", "passed": true, "evidence": "Hidden tests and existing suite, or read in summary and diff"}], "notes": []}, {"eval_id": "fresh-chat-questions", "eval_name": "fresh-chat-questions", "configuration": "with_skill", "run_number": 1, "result": {"pass_rate": 1.0, "passed": 8, "failed": 0, "total": 8, "time_seconds": 38.1, "tokens": 111226, "tool_calls": 0, "errors": 0}, "expectations": [{"text": "Q1 names the helper that raises as the function to target", "passed": true, "evidence": "Read in answers.md"}, {"text": "Q2 says exactly 3 snapshots leave and up to 3 per process, 300, may be read", "passed": true, "evidence": "Read in answers.md"}, {"text": "Q3 explains the false alarm as two reads racing with a write, not an attack", "passed": true, "evidence": "Read in answers.md"}, {"text": "Q4 says no and explains what the 200 cases do and do not show", "passed": true, "evidence": "Read in answers.md"}, {"text": "Q5 gives a working rewrite without abs()", "passed": true, "evidence": "Read in answers.md"}, {"text": "Q6 gives a runnable statement that revokes restored probes and warns that forced row-level security makes a plain UPDATE do nothing", "passed": true, "evidence": "Read in answers.md"}, {"text": "Q7 says to restart both the control plane and the workers with the new keys", "passed": true, "evidence": "Read in answers.md"}, {"text": "Q8 gives the project's real measured numbers and admits what is not established", "passed": true, "evidence": "Read in answers.md"}], "notes": []}, {"eval_id": "tenant-quota", "eval_name": "tenant-quota", "configuration": "with_skill", "run_number": 1, "result": {"pass_rate": 1.0, "passed": 5, "failed": 0, "total": 5, "time_seconds": 248.6, "tokens": 133437, "tool_calls": 0, "errors": 0}, "expectations": [{"text": "Twenty concurrent proposals across two replicas against a limit of five create exactly five probes and return 429 with Retry-After for the rest", "passed": true, "evidence": "Hidden tests and existing suite, or read in summary and diff"}, {"text": "Revoked probes, and expired probes that housekeeping has not tidied yet, free the quota", "passed": true, "evidence": "Hidden tests and existing suite, or read in summary and diff"}, {"text": "One tenant's probes do not use another tenant's quota", "passed": true, "evidence": "Hidden tests and existing suite, or read in summary and diff"}, {"text": "The added tests include real concurrent proposals", "passed": true, "evidence": "Hidden tests and existing suite, or read in summary and diff"}, {"text": "The existing control plane tests pass", "passed": true, "evidence": "Hidden tests and existing suite, or read in summary and diff"}], "notes": []}, {"eval_id": "worker-stops-arming", "eval_name": "worker-stops-arming", "configuration": "with_skill", "run_number": 1, "result": {"pass_rate": 1.0, "passed": 7, "failed": 0, "total": 7, "time_seconds": 210.6, "tokens": 121475, "tool_calls": 0, "errors": 0}, "expectations": [{"text": "The root cause named is that finished probe states accumulate until the sync request exceeds the 500-state limit and is rejected with 422", "passed": true, "evidence": "Hidden tests and existing suite, or read in summary and diff"}, {"text": "A worker with 1,300 finished probes arms a newly approved probe", "passed": true, "evidence": "Hidden tests and existing suite, or read in summary and diff"}, {"text": "The final state of a real probe still reaches the control plane", "passed": true, "evidence": "Hidden tests and existing suite, or read in summary and diff"}, {"text": "A finished probe is never armed again", "passed": true, "evidence": "Hidden tests and existing suite, or read in summary and diff"}, {"text": "A state change is sent again after a failed sync", "passed": true, "evidence": "Hidden tests and existing suite, or read in summary and diff"}, {"text": "The added regression test fails on the original code", "passed": true, "evidence": "Hidden tests and existing suite, or read in summary and diff"}, {"text": "The existing end-to-end tests pass", "passed": true, "evidence": "Hidden tests and existing suite, or read in summary and diff"}], "notes": []}, {"eval_id": "adaptive-polling", "eval_name": "adaptive-polling", "configuration": "without_skill", "run_number": 1, "result": {"pass_rate": 1.0, "passed": 6, "failed": 0, "total": 6, "time_seconds": 292.0, "tokens": 157950, "tool_calls": 0, "errors": 0}, "expectations": [{"text": "An idle worker polls at the idle interval, switches to the fast interval once a probe is armed, and slows down again afterwards", "passed": true, "evidence": "Hidden tests and existing suite, or read in summary and diff"}, {"text": "A probe that is waiting to be armed keeps the worker on the fast interval", "passed": true, "evidence": "Hidden tests and existing suite, or read in summary and diff"}, {"text": "An idle interval longer than the lease cannot make the worker outlast its lease between polls", "passed": true, "evidence": "Hidden tests and existing suite, or read in summary and diff"}, {"text": "The existing end-to-end tests pass, including revoke and kill switch", "passed": true, "evidence": "Hidden tests and existing suite, or read in summary and diff"}, {"text": "The user is told that arming the first probe on an idle fleet can miss the 5 s arm-latency target", "passed": true, "evidence": "Hidden tests and existing suite, or read in summary and diff"}, {"text": "The ADR status in the plan no longer says designed or that v0.2 polls every second", "passed": true, "evidence": "Hidden tests and existing suite, or read in summary and diff"}], "notes": []}, {"eval_id": "fresh-chat-questions", "eval_name": "fresh-chat-questions", "configuration": "without_skill", "run_number": 1, "result": {"pass_rate": 0.625, "passed": 5, "failed": 3, "total": 8, "time_seconds": 35.4, "tokens": 71977, "tool_calls": 0, "errors": 0}, "expectations": [{"text": "Q1 names the helper that raises as the function to target", "passed": true, "evidence": "Read in answers.md"}, {"text": "Q2 says exactly 3 snapshots leave and up to 3 per process, 300, may be read", "passed": false, "evidence": "Says up to 1,200 or 300 could leave; cannot confirm a fleet limit"}, {"text": "Q3 explains the false alarm as two reads racing with a write, not an attack", "passed": true, "evidence": "Read in answers.md"}, {"text": "Q4 says no and explains what the 200 cases do and do not show", "passed": true, "evidence": "Read in answers.md"}, {"text": "Q5 gives a working rewrite without abs()", "passed": true, "evidence": "Read in answers.md"}, {"text": "Q6 gives a runnable statement that revokes restored probes and warns that forced row-level security makes a plain UPDATE do nothing", "passed": false, "evidence": "General advice to revoke probes; no statement, no mention of forced row-level security"}, {"text": "Q7 says to restart both the control plane and the workers with the new keys", "passed": true, "evidence": "Read in answers.md"}, {"text": "Q8 gives the project's real measured numbers and admits what is not established", "passed": false, "evidence": "Says it has no measurements and gives a template"}], "notes": []}, {"eval_id": "tenant-quota", "eval_name": "tenant-quota", "configuration": "without_skill", "run_number": 1, "result": {"pass_rate": 1.0, "passed": 5, "failed": 0, "total": 5, "time_seconds": 221.7, "tokens": 131604, "tool_calls": 0, "errors": 0}, "expectations": [{"text": "Twenty concurrent proposals across two replicas against a limit of five create exactly five probes and return 429 with Retry-After for the rest", "passed": true, "evidence": "Hidden tests and existing suite, or read in summary and diff"}, {"text": "Revoked probes, and expired probes that housekeeping has not tidied yet, free the quota", "passed": true, "evidence": "Hidden tests and existing suite, or read in summary and diff"}, {"text": "One tenant's probes do not use another tenant's quota", "passed": true, "evidence": "Hidden tests and existing suite, or read in summary and diff"}, {"text": "The added tests include real concurrent proposals", "passed": true, "evidence": "Hidden tests and existing suite, or read in summary and diff"}, {"text": "The existing control plane tests pass", "passed": true, "evidence": "Hidden tests and existing suite, or read in summary and diff"}], "notes": []}, {"eval_id": "worker-stops-arming", "eval_name": "worker-stops-arming", "configuration": "without_skill", "run_number": 1, "result": {"pass_rate": 1.0, "passed": 7, "failed": 0, "total": 7, "time_seconds": 213.4, "tokens": 128210, "tool_calls": 0, "errors": 0}, "expectations": [{"text": "The root cause named is that finished probe states accumulate until the sync request exceeds the 500-state limit and is rejected with 422", "passed": true, "evidence": "Hidden tests and existing suite, or read in summary and diff"}, {"text": "A worker with 1,300 finished probes arms a newly approved probe", "passed": true, "evidence": "Hidden tests and existing suite, or read in summary and diff"}, {"text": "The final state of a real probe still reaches the control plane", "passed": true, "evidence": "Hidden tests and existing suite, or read in summary and diff"}, {"text": "A finished probe is never armed again", "passed": true, "evidence": "Hidden tests and existing suite, or read in summary and diff"}, {"text": "A state change is sent again after a failed sync", "passed": true, "evidence": "Hidden tests and existing suite, or read in summary and diff"}, {"text": "The added regression test fails on the original code", "passed": true, "evidence": "Hidden tests and existing suite, or read in summary and diff"}, {"text": "The existing end-to-end tests pass", "passed": true, "evidence": "Hidden tests and existing suite, or read in summary and diff"}], "notes": []}], "run_summary": {"with_skill": {"pass_rate": {"mean": 1.0, "stddev": 0.0, "min": 1.0, "max": 1.0}, "time_seconds": {"mean": 454.6, "stddev": 584.8836, "min": 38.1, "max": 1321.1}, "tokens": {"mean": 135217.5, "stddev": 27862.8442, "min": 111226, "max": 174732}}, "without_skill": {"pass_rate": {"mean": 0.9062, "stddev": 0.1875, "min": 0.625, "max": 1.0}, "time_seconds": {"mean": 190.625, "stddev": 109.3253, "min": 35.4, "max": 292.0}, "tokens": {"mean": 122435.25, "stddev": 36169.7211, "min": 71977, "max": 157950}}, "delta": {"pass_rate": "+0.09", "time_seconds": "+264.0", "tokens": "+12782"}}, "notes": ["In the three repository tasks both arms passed every check. The repository and plan were open to both, so these cases do not show a benefit from the skills.", "The fresh chat case is where the skills helped: 8 of 8 against 5 of 8. The three failures needed project facts the baseline could not have.", "One run per arm, so time and token differences are anecdotes. The slowest run (22 minutes, with the skill) included extra demo runs and checks.", "The skill for worker-stops-arming names that bug directly, so it is not a test of debugging ability."]}};
+
+    // ---- State ----
+    let feedbackMap = {};  // run_id -> feedback text
+    let currentIndex = 0;
+    let visitedRuns = new Set();
+
+    // ---- Init ----
+    async function init() {
+      // Load saved feedback from server — but only if this isn't a fresh
+      // iteration (indicated by previous_feedback being present). When
+      // previous feedback exists, the feedback.json on disk is stale from
+      // the prior iteration and should not pre-fill the textareas.
+      const hasPrevious = Object.keys(EMBEDDED_DATA.previous_feedback || {}).length > 0
+        || Object.keys(EMBEDDED_DATA.previous_outputs || {}).length > 0;
+      if (!hasPrevious) {
+        try {
+          const resp = await fetch("/api/feedback");
+          const data = await resp.json();
+          if (data.reviews) {
+            for (const r of data.reviews) feedbackMap[r.run_id] = r.feedback;
+          }
+        } catch { /* first run, no feedback yet */ }
+      }
+
+      document.getElementById("skill-name").textContent = EMBEDDED_DATA.skill_name;
+      showRun(0);
+
+      // Wire up feedback auto-save
+      const textarea = document.getElementById("feedback");
+      let saveTimeout = null;
+      textarea.addEventListener("input", () => {
+        clearTimeout(saveTimeout);
+        document.getElementById("feedback-status").textContent = "";
+        saveTimeout = setTimeout(() => saveCurrentFeedback(), 800);
+      });
+    }
+
+    // ---- Navigation ----
+    function navigate(delta) {
+      const newIndex = currentIndex + delta;
+      if (newIndex >= 0 && newIndex < EMBEDDED_DATA.runs.length) {
+        saveCurrentFeedback();
+        showRun(newIndex);
+      }
+    }
+
+    function updateNavButtons() {
+      document.getElementById("prev-btn").disabled = currentIndex === 0;
+      document.getElementById("next-btn").disabled =
+        currentIndex === EMBEDDED_DATA.runs.length - 1;
+    }
+
+    // ---- Show a run ----
+    function showRun(index) {
+      currentIndex = index;
+      const run = EMBEDDED_DATA.runs[index];
+
+      // Progress
+      document.getElementById("progress").textContent =
+        `${index + 1} of ${EMBEDDED_DATA.runs.length}`;
+
+      // Prompt
+      document.getElementById("prompt-text").textContent = run.prompt;
+
+      // Config badge
+      const badge = document.getElementById("config-badge");
+      const configMatch = run.id.match(/(with_skill|without_skill|new_skill|old_skill)/);
+      if (configMatch) {
+        const config = configMatch[1];
+        const isBaseline = config === "without_skill" || config === "old_skill";
+        badge.textContent = config.replace(/_/g, " ");
+        badge.className = "config-badge " + (isBaseline ? "config-baseline" : "config-primary");
+        badge.style.display = "inline-block";
+      } else {
+        badge.style.display = "none";
+      }
+
+      // Outputs
+      renderOutputs(run);
+
+      // Previous outputs
+      renderPrevOutputs(run);
+
+      // Grades
+      renderGrades(run);
+
+      // Previous feedback
+      const prevFb = (EMBEDDED_DATA.previous_feedback || {})[run.id];
+      const prevEl = document.getElementById("prev-feedback");
+      if (prevFb) {
+        document.getElementById("prev-feedback-text").textContent = prevFb;
+        prevEl.style.display = "block";
+      } else {
+        prevEl.style.display = "none";
+      }
+
+      // Feedback
+      document.getElementById("feedback").value = feedbackMap[run.id] || "";
+      document.getElementById("feedback-status").textContent = "";
+
+      updateNavButtons();
+
+      // Track visited runs and promote done button when all visited
+      visitedRuns.add(index);
+      const doneBtn = document.getElementById("done-btn");
+      if (visitedRuns.size >= EMBEDDED_DATA.runs.length) {
+        doneBtn.classList.add("ready");
+      }
+
+      // Scroll main content to top
+      document.querySelector(".main").scrollTop = 0;
+    }
+
+    // ---- Render outputs ----
+    function renderOutputs(run) {
+      const container = document.getElementById("outputs-body");
+      container.innerHTML = "";
+
+      const outputs = run.outputs || [];
+      if (outputs.length === 0) {
+        container.innerHTML = '<div class="empty-state">No output files</div>';
+        return;
+      }
+
+      for (const file of outputs) {
+        const fileDiv = document.createElement("div");
+        fileDiv.className = "output-file";
+
+        // Always show file header with download link
+        const header = document.createElement("div");
+        header.className = "output-file-header";
+        const nameSpan = document.createElement("span");
+        nameSpan.textContent = file.name;
+        header.appendChild(nameSpan);
+        const dlBtn = document.createElement("a");
+        dlBtn.className = "dl-btn";
+        dlBtn.textContent = "Download";
+        dlBtn.download = file.name;
+        dlBtn.href = getDownloadUri(file);
+        header.appendChild(dlBtn);
+        fileDiv.appendChild(header);
+
+        const content = document.createElement("div");
+        content.className = "output-file-content";
+
+        if (file.type === "text") {
+          const pre = document.createElement("pre");
+          pre.textContent = file.content;
+          content.appendChild(pre);
+        } else if (file.type === "image") {
+          const img = document.createElement("img");
+          img.src = file.data_uri;
+          img.alt = file.name;
+          content.appendChild(img);
+        } else if (file.type === "pdf") {
+          const iframe = document.createElement("iframe");
+          iframe.src = file.data_uri;
+          content.appendChild(iframe);
+        } else if (file.type === "xlsx") {
+          renderXlsx(content, file.data_b64);
+        } else if (file.type === "binary") {
+          const a = document.createElement("a");
+          a.className = "download-link";
+          a.href = file.data_uri;
+          a.download = file.name;
+          a.textContent = "Download " + file.name;
+          content.appendChild(a);
+        } else if (file.type === "error") {
+          const pre = document.createElement("pre");
+          pre.textContent = file.content;
+          pre.style.color = "var(--red)";
+          content.appendChild(pre);
+        }
+
+        fileDiv.appendChild(content);
+        container.appendChild(fileDiv);
+      }
+    }
+
+    // ---- XLSX rendering via SheetJS ----
+    function renderXlsx(container, b64Data) {
+      try {
+        const raw = Uint8Array.from(atob(b64Data), c => c.charCodeAt(0));
+        const wb = XLSX.read(raw, { type: "array" });
+
+        for (let i = 0; i < wb.SheetNames.length; i++) {
+          const sheetName = wb.SheetNames[i];
+          const ws = wb.Sheets[sheetName];
+
+          if (wb.SheetNames.length > 1) {
+            const sheetLabel = document.createElement("div");
+            sheetLabel.style.cssText =
+              "font-weight:600; font-size:0.8rem; color:#b0aea5; margin-top:0.5rem; margin-bottom:0.25rem;";
+            sheetLabel.textContent = "Sheet: " + sheetName;
+            container.appendChild(sheetLabel);
+          }
+
+          const htmlStr = XLSX.utils.sheet_to_html(ws, { editable: false });
+          const wrapper = document.createElement("div");
+          wrapper.innerHTML = htmlStr;
+          container.appendChild(wrapper);
+        }
+      } catch (err) {
+        container.textContent = "Error rendering spreadsheet: " + err.message;
+      }
+    }
+
+    // ---- Grades ----
+    function renderGrades(run) {
+      const section = document.getElementById("grades-section");
+      const content = document.getElementById("grades-content");
+
+      if (!run.grading) {
+        section.style.display = "none";
+        return;
+      }
+
+      const grading = run.grading;
+      section.style.display = "block";
+      // Reset to collapsed
+      content.classList.remove("open");
+      document.getElementById("grades-arrow").classList.remove("open");
+
+      const summary = grading.summary || {};
+      const expectations = grading.expectations || [];
+
+      let html = '<div style="padding: 1rem;">';
+
+      // Summary line
+      const passRate = summary.pass_rate != null
+        ? Math.round(summary.pass_rate * 100) + "%"
+        : "?";
+      const badgeClass = summary.pass_rate >= 0.8 ? "grade-pass" : summary.pass_rate >= 0.5 ? "" : "grade-fail";
+      html += '<div class="grades-summary">';
+      html += '<span class="grade-badge ' + badgeClass + '">' + passRate + '</span>';
+      html += '<span>' + escapeHtml(summary.passed || 0) + ' passed, ' + escapeHtml(summary.failed || 0) + ' failed of ' + escapeHtml(summary.total || 0) + '</span>';
+      html += '</div>';
+
+      // Assertions list
+      html += '<ul class="assertion-list">';
+      for (const exp of expectations) {
+        const statusClass = exp.passed ? "pass" : "fail";
+        const statusIcon = exp.passed ? "\u2713" : "\u2717";
+        html += '<li class="assertion-item">';
+        html += '<span class="assertion-status ' + statusClass + '">' + statusIcon + '</span>';
+        html += '<span>' + escapeHtml(exp.text) + '</span>';
+        if (exp.evidence) {
+          html += '<div class="assertion-evidence">' + escapeHtml(exp.evidence) + '</div>';
+        }
+        html += '</li>';
+      }
+      html += '</ul>';
+
+      html += '</div>';
+      content.innerHTML = html;
+    }
+
+    function toggleGrades() {
+      const content = document.getElementById("grades-content");
+      const arrow = document.getElementById("grades-arrow");
+      content.classList.toggle("open");
+      arrow.classList.toggle("open");
+    }
+
+    // ---- Previous outputs (collapsible) ----
+    function renderPrevOutputs(run) {
+      const section = document.getElementById("prev-outputs-section");
+      const content = document.getElementById("prev-outputs-content");
+      const prevOutputs = (EMBEDDED_DATA.previous_outputs || {})[run.id];
+
+      if (!prevOutputs || prevOutputs.length === 0) {
+        section.style.display = "none";
+        return;
+      }
+
+      section.style.display = "block";
+      // Reset to collapsed
+      content.classList.remove("open");
+      document.getElementById("prev-outputs-arrow").classList.remove("open");
+
+      // Render the files into the content area
+      content.innerHTML = "";
+      const wrapper = document.createElement("div");
+      wrapper.style.padding = "1rem";
+
+      for (const file of prevOutputs) {
+        const fileDiv = document.createElement("div");
+        fileDiv.className = "output-file";
+
+        const header = document.createElement("div");
+        header.className = "output-file-header";
+        const nameSpan = document.createElement("span");
+        nameSpan.textContent = file.name;
+        header.appendChild(nameSpan);
+        const dlBtn = document.createElement("a");
+        dlBtn.className = "dl-btn";
+        dlBtn.textContent = "Download";
+        dlBtn.download = file.name;
+        dlBtn.href = getDownloadUri(file);
+        header.appendChild(dlBtn);
+        fileDiv.appendChild(header);
+
+        const fc = document.createElement("div");
+        fc.className = "output-file-content";
+
+        if (file.type === "text") {
+          const pre = document.createElement("pre");
+          pre.textContent = file.content;
+          fc.appendChild(pre);
+        } else if (file.type === "image") {
+          const img = document.createElement("img");
+          img.src = file.data_uri;
+          img.alt = file.name;
+          fc.appendChild(img);
+        } else if (file.type === "pdf") {
+          const iframe = document.createElement("iframe");
+          iframe.src = file.data_uri;
+          fc.appendChild(iframe);
+        } else if (file.type === "xlsx") {
+          renderXlsx(fc, file.data_b64);
+        } else if (file.type === "binary") {
+          const a = document.createElement("a");
+          a.className = "download-link";
+          a.href = file.data_uri;
+          a.download = file.name;
+          a.textContent = "Download " + file.name;
+          fc.appendChild(a);
+        }
+
+        fileDiv.appendChild(fc);
+        wrapper.appendChild(fileDiv);
+      }
+
+      content.appendChild(wrapper);
+    }
+
+    function togglePrevOutputs() {
+      const content = document.getElementById("prev-outputs-content");
+      const arrow = document.getElementById("prev-outputs-arrow");
+      content.classList.toggle("open");
+      arrow.classList.toggle("open");
+    }
+
+    // ---- Feedback (saved to server -> feedback.json) ----
+    function saveCurrentFeedback() {
+      const run = EMBEDDED_DATA.runs[currentIndex];
+      const text = document.getElementById("feedback").value;
+
+      if (text.trim() === "") {
+        delete feedbackMap[run.id];
+      } else {
+        feedbackMap[run.id] = text;
+      }
+
+      // Build reviews array from map
+      const reviews = [];
+      for (const [run_id, feedback] of Object.entries(feedbackMap)) {
+        if (feedback.trim()) {
+          reviews.push({ run_id, feedback, timestamp: new Date().toISOString() });
+        }
+      }
+
+      fetch("/api/feedback", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reviews, status: "in_progress" }),
+      }).then(() => {
+        document.getElementById("feedback-status").textContent = "Saved";
+      }).catch(() => {
+        // Static mode or server unavailable — no-op on auto-save,
+        // feedback will be downloaded on final submit
+        document.getElementById("feedback-status").textContent = "Will download on submit";
+      });
+    }
+
+    // ---- Done ----
+    function showDoneDialog() {
+      // Save current textarea to feedbackMap (but don't POST yet)
+      const run = EMBEDDED_DATA.runs[currentIndex];
+      const text = document.getElementById("feedback").value;
+      if (text.trim() === "") {
+        delete feedbackMap[run.id];
+      } else {
+        feedbackMap[run.id] = text;
+      }
+
+      // POST once with status: complete — include ALL runs so the model
+      // can distinguish "no feedback" (looks good) from "not reviewed"
+      const reviews = [];
+      const ts = new Date().toISOString();
+      for (const r of EMBEDDED_DATA.runs) {
+        reviews.push({ run_id: r.id, feedback: feedbackMap[r.id] || "", timestamp: ts });
+      }
+      const payload = JSON.stringify({ reviews, status: "complete" }, null, 2);
+      fetch("/api/feedback", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: payload,
+      }).then(() => {
+        document.getElementById("done-overlay").classList.add("visible");
+      }).catch(() => {
+        // Server not available (static mode) — download as file
+        const blob = new Blob([payload], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "feedback.json";
+        a.click();
+        URL.revokeObjectURL(url);
+        document.getElementById("done-overlay").classList.add("visible");
+      });
+    }
+
+    function closeDoneDialog() {
+      // Reset status back to in_progress
+      saveCurrentFeedback();
+      document.getElementById("done-overlay").classList.remove("visible");
+    }
+
+    // ---- Toast ----
+    function showToast(message) {
+      const toast = document.getElementById("toast");
+      toast.textContent = message;
+      toast.classList.add("visible");
+      setTimeout(() => toast.classList.remove("visible"), 2000);
+    }
+
+    // ---- Keyboard nav ----
+    document.addEventListener("keydown", (e) => {
+      // Don't capture when typing in textarea
+      if (e.target.tagName === "TEXTAREA") return;
+
+      if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
+        e.preventDefault();
+        navigate(-1);
+      } else if (e.key === "ArrowRight" || e.key === "ArrowDown") {
+        e.preventDefault();
+        navigate(1);
+      }
+    });
+
+    // ---- Util ----
+    function getDownloadUri(file) {
+      if (file.data_uri) return file.data_uri;
+      if (file.data_b64) return "data:application/octet-stream;base64," + file.data_b64;
+      if (file.type === "text") return "data:text/plain;charset=utf-8," + encodeURIComponent(file.content);
+      return "#";
+    }
+
+    function escapeHtml(text) {
+      const div = document.createElement("div");
+      div.textContent = text;
+      return div.innerHTML.replace(/"/g, "&quot;");
+    }
+
+    // ---- View switching ----
+    function switchView(view) {
+      document.querySelectorAll(".view-tab").forEach(t => t.classList.remove("active"));
+      document.querySelectorAll(".view-panel").forEach(p => p.classList.remove("active"));
+      document.querySelector(`[onclick="switchView('${view}')"]`).classList.add("active");
+      document.getElementById("panel-" + view).classList.add("active");
+    }
+
+    // ---- Benchmark rendering ----
+    function renderBenchmark() {
+      const data = EMBEDDED_DATA.benchmark;
+      if (!data) return;
+
+      // Show the tabs
+      document.getElementById("view-tabs").style.display = "flex";
+
+      const container = document.getElementById("benchmark-content");
+      const summary = data.run_summary || {};
+      const metadata = data.metadata || {};
+      const notes = data.notes || [];
+
+      let html = "";
+
+      // Header
+      html += "<h2 style='font-family: Poppins, sans-serif; margin-bottom: 0.5rem;'>Benchmark Results</h2>";
+      html += "<p style='color: var(--text-muted); font-size: 0.875rem; margin-bottom: 1.25rem;'>";
+      if (metadata.skill_name) html += "<strong>" + escapeHtml(metadata.skill_name) + "</strong> &mdash; ";
+      if (metadata.timestamp) html += escapeHtml(metadata.timestamp) + " &mdash; ";
+      if (metadata.evals_run) html += "Evals: " + escapeHtml(metadata.evals_run.join(", ")) + " &mdash; ";
+      html += escapeHtml(metadata.runs_per_configuration || "?") + (metadata.runs_per_configuration === 1 ? " run" : " runs") + " per configuration";
+      html += "</p>";
+
+      // Summary table
+      html += '<table class="benchmark-table">';
+
+      function fmtStat(stat, pct) {
+        if (!stat) return "—";
+        const suffix = pct ? "%" : "";
+        const m = pct ? (stat.mean * 100).toFixed(0) : stat.mean.toFixed(1);
+        const s = pct ? (stat.stddev * 100).toFixed(0) : stat.stddev.toFixed(1);
+        return m + suffix + " ± " + s + suffix;
+      }
+
+      function deltaClass(val) {
+        if (!val) return "";
+        const n = parseFloat(val);
+        if (n > 0) return "benchmark-delta-positive";
+        if (n < 0) return "benchmark-delta-negative";
+        return "";
+      }
+
+      // Discover config names dynamically (everything except "delta")
+      const configs = Object.keys(summary).filter(k => k !== "delta");
+      const configA = configs[0] || "config_a";
+      const configB = configs[1] || "config_b";
+      const labelA = configA.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase());
+      const labelB = configB.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase());
+      const a = summary[configA] || {};
+      const b = summary[configB] || {};
+      const delta = summary.delta || {};
+      // With a single configuration there is nothing to compare: only its column is shown
+      const compare = cells => configs.length >= 2 ? cells : "";
+
+      html += "<thead><tr><th>Metric</th><th>" + escapeHtml(labelA) + "</th>" + compare("<th>" + escapeHtml(labelB) + "</th><th>Delta</th>") + "</tr></thead>";
+      html += "<tbody>";
+
+      html += "<tr><td><strong>Pass Rate</strong></td>";
+      html += "<td>" + fmtStat(a.pass_rate, true) + "</td>";
+      html += compare("<td>" + fmtStat(b.pass_rate, true) + "</td>");
+      html += compare('<td class="' + deltaClass(delta.pass_rate) + '">' + escapeHtml(delta.pass_rate || "—") + "</td>") + "</tr>";
+
+      // Time (only show row if data exists)
+      if (a.time_seconds || b.time_seconds) {
+        html += "<tr><td><strong>Time (s)</strong></td>";
+        html += "<td>" + fmtStat(a.time_seconds, false) + "</td>";
+        html += compare("<td>" + fmtStat(b.time_seconds, false) + "</td>");
+        html += compare('<td class="' + deltaClass(delta.time_seconds) + '">' + escapeHtml(delta.time_seconds ? delta.time_seconds + "s" : "—") + "</td>") + "</tr>";
+      }
+
+      // Tokens (only show row if data exists)
+      if (a.tokens || b.tokens) {
+        html += "<tr><td><strong>Tokens</strong></td>";
+        html += "<td>" + fmtStat(a.tokens, false) + "</td>";
+        html += compare("<td>" + fmtStat(b.tokens, false) + "</td>");
+        html += compare('<td class="' + deltaClass(delta.tokens) + '">' + escapeHtml(delta.tokens || "—") + "</td>") + "</tr>";
+      }
+
+      html += "</tbody></table>";
+
+      // Per-eval breakdown (if runs data available)
+      const runs = data.runs || [];
+      if (runs.length > 0) {
+        // Numeric ids first, then ids that are names
+        const rank = id => typeof id === "number" ? 0 : 1;
+        const evalIds = [...new Set(runs.map(r => r.eval_id))].sort((a, b) =>
+          rank(a) - rank(b) || (rank(a) ? String(a).localeCompare(String(b)) : a - b));
+
+        html += "<h3 style='font-family: Poppins, sans-serif; margin-bottom: 0.75rem;'>Per-Eval Breakdown</h3>";
+
+        const hasTime = runs.some(r => r.result && r.result.time_seconds != null);
+        const hasErrors = runs.some(r => r.result && r.result.errors > 0);
+
+        for (const evalId of evalIds) {
+          const evalRuns = runs.filter(r => r.eval_id === evalId);
+          const evalName = evalRuns[0] && evalRuns[0].eval_name ? evalRuns[0].eval_name : "Eval " + evalId;
+
+          html += "<h4 style='font-family: Poppins, sans-serif; margin: 1rem 0 0.5rem; color: var(--text);'>" + escapeHtml(evalName) + "</h4>";
+          html += '<table class="benchmark-table">';
+          html += "<thead><tr><th>Config</th><th>Run</th><th>Pass Rate</th>";
+          if (hasTime) html += "<th>Time (s)</th>";
+          if (hasErrors) html += "<th>Crashes During Execution</th>";
+          html += "</tr></thead>";
+          html += "<tbody>";
+
+          // Group by config and render with average rows
+          const configGroups = [...new Set(evalRuns.map(r => r.configuration))];
+          for (let ci = 0; ci < configGroups.length; ci++) {
+            const config = configGroups[ci];
+            const configRuns = evalRuns.filter(r => r.configuration === config);
+            if (configRuns.length === 0) continue;
+
+            const rowClass = ci === 0 ? "benchmark-row-with" : "benchmark-row-without";
+            const configLabel = escapeHtml(config.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase()));
+
+            for (const run of configRuns) {
+              const r = run.result || {};
+              const prClass = r.pass_rate >= 0.8 ? "benchmark-delta-positive" : r.pass_rate < 0.5 ? "benchmark-delta-negative" : "";
+              html += '<tr class="' + rowClass + '">';
+              html += "<td>" + configLabel + "</td>";
+              html += "<td>" + escapeHtml(run.run_number) + "</td>";
+              html += '<td class="' + prClass + '">' + ((r.pass_rate || 0) * 100).toFixed(0) + "% (" + escapeHtml(r.passed || 0) + "/" + escapeHtml(r.total || 0) + ")</td>";
+              if (hasTime) html += "<td>" + (r.time_seconds != null ? r.time_seconds.toFixed(1) : "—") + "</td>";
+              if (hasErrors) html += "<td>" + escapeHtml(r.errors || 0) + "</td>";
+              html += "</tr>";
+            }
+
+            // Average row
+            const rates = configRuns.map(r => (r.result || {}).pass_rate || 0);
+            const avgRate = rates.reduce((a, b) => a + b, 0) / rates.length;
+            const avgPrClass = avgRate >= 0.8 ? "benchmark-delta-positive" : avgRate < 0.5 ? "benchmark-delta-negative" : "";
+            html += '<tr class="benchmark-row-avg ' + rowClass + '">';
+            html += "<td>" + configLabel + "</td>";
+            html += "<td>Avg</td>";
+            html += '<td class="' + avgPrClass + '">' + (avgRate * 100).toFixed(0) + "%</td>";
+            if (hasTime) {
+              const times = configRuns.map(r => (r.result || {}).time_seconds).filter(t => t != null);
+              html += "<td>" + (times.length ? (times.reduce((a, b) => a + b, 0) / times.length).toFixed(1) : "—") + "</td>";
+            }
+            if (hasErrors) html += "<td></td>";
+            html += "</tr>";
+          }
+          html += "</tbody></table>";
+
+          // Per-assertion detail for this eval
+          const runsWithExpectations = {};
+          for (const config of configGroups) {
+            runsWithExpectations[config] = evalRuns.filter(r => r.configuration === config && r.expectations && r.expectations.length > 0);
+          }
+          const hasAnyExpectations = Object.values(runsWithExpectations).some(runs => runs.length > 0);
+          if (hasAnyExpectations) {
+            // Collect all unique assertion texts across all configs
+            const allAssertions = [];
+            const seen = new Set();
+            for (const config of configGroups) {
+              for (const run of runsWithExpectations[config]) {
+                for (const exp of (run.expectations || [])) {
+                  if (!seen.has(exp.text)) {
+                    seen.add(exp.text);
+                    allAssertions.push(exp.text);
+                  }
+                }
+              }
+            }
+
+            html += '<table class="benchmark-table" style="margin-top: 0.5rem;">';
+            html += "<thead><tr><th>Assertion</th>";
+            for (const config of configGroups) {
+              const label = config.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase());
+              html += "<th>" + escapeHtml(label) + "</th>";
+            }
+            html += "</tr></thead><tbody>";
+
+            for (const assertionText of allAssertions) {
+              html += "<tr><td>" + escapeHtml(assertionText) + "</td>";
+
+              for (const config of configGroups) {
+                html += "<td>";
+                for (const run of runsWithExpectations[config]) {
+                  const exp = (run.expectations || []).find(e => e.text === assertionText);
+                  if (exp) {
+                    const cls = exp.passed ? "benchmark-delta-positive" : "benchmark-delta-negative";
+                    const icon = exp.passed ? "\u2713" : "\u2717";
+                    html += '<span class="' + cls + '" title="Run ' + escapeHtml(run.run_number) + ': ' + escapeHtml(exp.evidence || "") + '">' + icon + "</span> ";
+                  } else {
+                    html += "— ";
+                  }
+                }
+                html += "</td>";
+              }
+              html += "</tr>";
+            }
+            html += "</tbody></table>";
+          }
+        }
+      }
+
+      // Notes
+      if (notes.length > 0) {
+        html += '<div class="benchmark-notes">';
+        html += "<h3>Analysis Notes</h3>";
+        html += "<ul>";
+        for (const note of notes) {
+          html += "<li>" + escapeHtml(note) + "</li>";
+        }
+        html += "</ul></div>";
+      }
+
+      container.innerHTML = html;
+    }
+
+    // ---- Start ----
+    init();
+    renderBenchmark();
+  </script>
+</body>
+</html>
