@@ -15,7 +15,7 @@ promtool() { docker run --rm --entrypoint promtool -v "$PWD/ops/prometheus.yml:/
   -v "$PWD/ops/rules.yml:/etc/prometheus/rules.yml:ro" -v "$PWD/tests/rules_test.yml:/rules_test.yml:ro" "$prometheus" "$@"; }
 promtool check config /etc/prometheus/prometheus.yml
 promtool test rules /rules_test.yml
-box=$(docker create "$prometheus"); docker cp "$box:/bin/prometheus" "$work/prometheus"; docker rm "$box" >/dev/null
+box=$(docker create "$prometheus"); docker cp "$box:/bin/prometheus" "$work/prometheus"; docker rm -v "$box" >/dev/null
 
 stack up -d loki tempo collector
 for url in http://127.0.0.1:3100/ready http://127.0.0.1:3200/ready; do

@@ -47,7 +47,7 @@ Stuck for more than 30 minutes? Read one failing assertion and its test, not the
 | 3.3 | `capture.py` | a: read with `getattr`. b: scan for secrets before checking the length | Why is reading an attribute dangerous? Why does the order of checks matter? Why is "withheld" better than leaving the field out? |
 | 3.4 | Hashing, signing and verifying in `spec.py` | Let the server change `hit_cap` | Which attack do role checks miss? Why must both sides serialise in exactly the same way? What can a hostile server still do? |
 | 3.5 | `grant_slot` in `schema.sql` | `SELECT`, then `UPDATE` | Why is READ COMMITTED enough here, and not for a quota? What does the second transaction see after it stops waiting? With the guard gone, what still holds the cap at three, and why is that not good enough? |
-| 3.6 | `_commit` in `agent.py` | Raise after the slot was granted | Why is a burned slot never returned? Why must a retry reuse the event id? What does the customer notice? |
+| 3.6 | `_commit` in `agent.py` | Raise after the slot was granted | Why is a burned slot never returned? Why must a retry reuse the event id? What else has to happen between two slow attempts? What does the customer notice? |
 
 3.4, 3.5 and 3.6 need PostgreSQL.
 

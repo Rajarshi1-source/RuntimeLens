@@ -1,6 +1,6 @@
 # Failure drills
 
-Plan section 13.1 lists four behaviours that exist by design but have no dedicated test. Use the fixtures in `tests/conftest.py` (`lab`, `spawn`, `wait_for`) and `World` and `buy` in `tests/test_end_to_end.py`.
+These are built, in `tests/test_failure_drills.py`. Plan section 13.1 listed the four behaviours as designed but not tested. Use the fixtures in `tests/conftest.py` (`lab`, `spawn`, `wait_for`) and `World` and `buy` in `tests/test_end_to_end.py`.
 
 ## 1. Escrow full
 
@@ -12,9 +12,9 @@ Plan section 13.1 lists four behaviours that exist by design but have no dedicat
 ## 2. Prometheus down
 
 **Claim.** The SLO guard has no reading and does nothing. The probe still expires.
-**Setup.** `World(..., RL_PROMETHEUS_URL="http://127.0.0.1:1")`, arm with `ttl_s=5`.
+**Setup.** A stub Prometheus that answers at approval and then stops. Arm with `ttl_s=5`. Check that `baseline_error_ratio` is a number first.
 **Assert.** The state is `active` after several housekeeping ticks, then `expired`, never `revoked`. Also unit-test `SloGuard.regressed("checkout", 0.1)` is False with a dead URL.
-**False pass.** Leaving the URL empty. That tests "not configured", which is a different branch.
+**False pass.** A URL that is empty or dead from the start. Then there is no baseline, and the guard returns before it asks.
 
 ## 3. Retry storm
 
@@ -22,7 +22,7 @@ Plan section 13.1 lists four behaviours that exist by design but have no dedicat
 **Setup.** Run many `Agent` objects against a stub that records arrival times. Refuse for a while, then accept.
 **Assert.** The busiest 100 ms window holds a small share of the agents, and none gives up before its lease.
 **False pass.** Starting the agents over several seconds. Start them together, or the spread comes from your loop.
-**Note.** Backoff is capped at half the lease, 7.5 s by default. Recovery time is up to that plus jitter.
+**Note.** Test two outages, 8 s and 12 s of a 15 s lease. A fix that looked right at 8 s was worse than none at 12 s.
 
 ## 4. Worker killed after a grant
 

@@ -2,6 +2,27 @@
 
 Raw output is in `benchmarks/results/`.
 
+## v0.2.4, 26 December 2026
+
+Same setup, run locally. This release adds the failure drills of plan section 13.1 and fixes what they found: [FIXES-v0.2.4.md](FIXES-v0.2.4.md). CI has not run on it yet.
+
+| Check | Result |
+| --- | --- |
+| Full suite, CPython 3.14.11 | 141 passed, 3 skipped (`tests-v0.2.4-3.14.11.txt`). The three need real telemetry servers and passed in `tests/telemetry.sh` |
+| Same suite, 3.13.18 and 3.12.16 | 140 passed, 4 skipped: the same three, and attach |
+| Escrow full | Three matching requests keep their result, one snapshot kept, two dropped |
+| Prometheus stops after an approval | The probe stays active, then expires. It is never revoked. Seven kinds of broken reply count as no reading |
+| 100 workers lose the control plane for 8 s, then for 12 s | All return inside the 15 s lease. The busiest 100 ms held at most 12 and 23 of them over four runs. On v0.2.3, 34 and 38 passed the lease in one run |
+| Worker killed after a grant | The slot stays used, no evidence is stored, and a second worker gets a 409 |
+| Uploads hang, 5 s lease | The probe stays armed. Longest gap between polls 3.2 s over four runs |
+| One tenant's housekeeping fails | The next tenant's probe still expires |
+| Can the drills fail? | Yes. Twelve breaks were planted one at a time, and each was caught (`failure-drills.txt`) |
+| Database process killed under Compose | API ready again after 1.1 s, no failed checkout or health check meanwhile. Without the restart policy it stayed down for the 222 s observed (`system-v0.2.4.txt`) |
+| Docker's Linux system restarted | Everything came back without a command, and the smoke test passed |
+| Diagnosis gate | Unchanged: 200 correct including 80 correct abstentions, exposure 7 of 23 |
+
+In the fleet drill the workers are threads in one process with a stubbed connection. It shows their timing, not how a server copes with the load.
+
 ## v0.2.3, 25 December 2026
 
 Same setup. This release turns the SLO guard on for healthy services and adds the telemetry checks: [FIXES-v0.2.3.md](FIXES-v0.2.3.md). All of it ran locally first, then in [CI for pull request 3](https://github.com/Rajarshi1-source/RuntimeLens/actions/runs/51824268434): all six jobs passed on the first attempt.
@@ -99,4 +120,4 @@ One replica on one core, 500 distinct workers polling (`sync-capacity.json`): p9
 
 ## Not run
 
-Attach inside Kubernetes. The `release-replay` job and the EC2 switch. Benchmarks on any version after v0.2. No language model was called.
+Attach inside Kubernetes. The `release-replay` job and the EC2 switch. Benchmarks on any version after v0.2. kind on v0.2.4, by hand. No language model was called.

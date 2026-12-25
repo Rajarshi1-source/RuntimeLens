@@ -1,0 +1,26 @@
+RuntimeLens v0.2.4. Commit a647df5, 26 December 2026, Docker under WSL2, PostgreSQL 18.7.
+
+== Compose, base profile, and tests/telemetry.sh
+compose up exit 0
+smoke exit 0: smoke test passed
+== database process dies, with the restart policy
+readyz answers: 503 200, last 200 after 1072 ms; failed checkouts or health checks: 0; db: Up Less than a second (health: starting)
+smoke afterwards exit 0: smoke test passed
+rl-p4c-checkout-a-1 Up 23 seconds (healthy)
+rl-p4c-checkout-b-1 Up 24 seconds (healthy)
+rl-p4c-control-plane-1 Up 23 seconds (healthy)
+rl-p4c-db-1 Up 9 seconds (healthy)
+telemetry exit 0: ========================= 3 passed in 83.11s (0:01:23) =========================
+
+== The same drill without the restart policy, as in v0.2.3 (commit 47adbe3)
+== database process dies, as in v0.2.3, no policy
+readyz answers: 503, last 503 after 222104 ms; failed checkouts or health checks: 0; db: Exited (0) 3 minutes ago
+
+== The Linux system that runs Docker stops and starts again (WSL, idle shutdown; commit 47adbe3)
+VM up 959 s
+readyz 200, VM up 960 s, nobody ran a command
+rl-p4c-control-plane-1 Up 3 seconds (health: starting)
+rl-p4c-db-1 Up 3 seconds (healthy)
+rl-p4c-checkout-b-1 Up 3 seconds (health: starting)
+rl-p4c-checkout-a-1 Up 3 seconds (health: starting)
+smoke test passed

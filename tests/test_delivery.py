@@ -51,6 +51,14 @@ def test_the_image_does_not_install_test_or_operator_tools():
     subprocess.run([sys.executable, "-c", code], cwd=ROOT, check=True, env={**os.environ, "PYTHONPATH": str(ROOT)})
 
 
+def test_compose_restarts_the_database_like_the_services_that_need_it():
+    """After a host restart the control plane came back and its database did not."""
+    text = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
+    database = text.split("\n  db:\n")[1].split("\n  control-plane:\n")[0]
+    policy = "    restart: unless-stopped"
+    assert policy in database.splitlines() and policy[2:] in text.split("\nx-checkout:")[0].splitlines()
+
+
 def test_a_skipped_test_fails_the_run_when_skips_are_not_allowed(tmp_path):
     (tmp_path / "test_one.py").write_text("import pytest\ndef test_it(): pytest.skip('no server')\n")
     (tmp_path / "conftest.py").write_text((ROOT / "tests/conftest.py").read_text(encoding="utf-8"), encoding="utf-8")

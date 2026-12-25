@@ -17,7 +17,7 @@ This plan implements [`RuntimeLens_Implementation_Plan_REV2.md`](RuntimeLens_Imp
 - **The repository contains no source code.** Every line of the MVP is inside zip files, so GitHub shows documents only and CI has never run. Fixing this is Phase 0.
 - **The MVP inside the zips is real and works.** v0.2 with the v0.2.1 fixes passes its suite on CPython 3.12, 3.13 and 3.14 with PostgreSQL 18.7. Docker Compose, which Rev 2 lists as never run, built and passed the demo.
 - **15 further defects were found.** All are reproduced or shown directly in the files. Two are urgent: a large string in a captured local stalls the customer's request, and `export-test` can run captured text as code on the reviewer's laptop.
-- **All 15 are fixed**: 13 in v0.2.2 ([`docs/FIXES-v0.2.2.md`](docs/FIXES-v0.2.2.md)), D-12 in Phase 0 and D-11 in Phase 2. Phase 2 found and fixed one more, D-16 ([`docs/FIXES-v0.2.3.md`](docs/FIXES-v0.2.3.md)).
+- **All 15 are fixed**: 13 in v0.2.2 ([`docs/FIXES-v0.2.2.md`](docs/FIXES-v0.2.2.md)), D-12 in Phase 0 and D-11 in Phase 2. Phase 2 found and fixed one more, D-16 ([`docs/FIXES-v0.2.3.md`](docs/FIXES-v0.2.3.md)), and Phase 4 five more, D-17 to D-21 ([`docs/FIXES-v0.2.4.md`](docs/FIXES-v0.2.4.md)).
 - **Not built yet:** adaptive polling, tenant quotas, model evaluation, real identity, and the metrics that two SLOs need.
 
 **Do these first, in this order:** Phase 0, Phase 1, Phase 2. Together they turn the zips into a public-ready repository with a CI badge. Everything after that can be reordered within the dependencies in [section 6](#6-phase-map).
@@ -121,19 +121,29 @@ P0 breaks one of Rev 2's top two requirements or runs untrusted input. P1 gives 
 | **D-13** | P2 | A non-ASCII user ID gives one pseudonym in the CLI and another in the worker, so the probe never matches | `josé` | Yes |
 | **D-15** | P2 | `smoke.sh` pipes through `tee /dev/stderr`, which fails when standard error is a pipe the user cannot reopen | First Compose demo run failed here, although the product had worked | Yes |
 
+Found in Phase 4, all fixed in v0.2.4:
+
+| ID | P | Defect | Evidence |
+| --- | --- | --- | --- |
+| **D-17** | P1 | **An outage shorter than the lease ends probes.** Backoff is capped at half the lease before jitter, so the wait can be 9 s of a 15 s lease | After an 8 s outage, 34 of 100 workers had lost their lease |
+| **D-18** | P1 | Uploads starve sync. Three slow attempts run with no poll between them | 13.4 s between polls at default settings. A 5 s lease was lost |
+| **D-19** | P1 | One tenant's housekeeping error stops the loop for the tenants after it | A locked row in the first tenant |
+| **D-20** | P2 | An invalid Prometheus reply raises, and an approval then answers 500 | Three kinds of reply |
+| **D-21** | P2 | After a restart, Compose brings back every service except the database | Seen in Phase 2. Reproduced by killing the database process |
+
 ### 3.3 Weaknesses seen by reading, not reproduced
 
 | Item | Where | Planned in |
 | --- | --- | --- |
 | On Windows, `rl.py init` writes the keys and then fails, because `os.getuid` does not exist there. The half-made `.rl/` blocks a retry | `rl.py:57` | Phase 2, done |
 | CI skips the Prometheus and correlation tests because the binaries are absent, so two "Tested" claims are not protected | `ci.yml` | Phase 2, done |
-| Uploads share the agent thread with sync. A hung control plane plus a full escrow can outlast the lease | `agent.py`, `_commit` | Phase 4 |
-| One tenant's housekeeping error stops the loop for the tenants after it | `app.py`, `tidy` | Phase 4 |
+| Uploads share the agent thread with sync. A hung control plane plus a full escrow can outlast the lease | `agent.py`, `_commit` | Phase 4, done: D-18 |
+| One tenant's housekeeping error stops the loop for the tenants after it | `app.py`, `tidy` | Phase 4, done: D-19 |
 | `closed`, `refused` and `reported` grow for the life of the process | `agent.py`, `engine.py` | Phase 5 |
 | Audit verification reads the whole chain under a 2 s timeout, and the chain is never trimmed | `store.py` | Phase 7 |
 | Removing the audit rows **and** the head looks like a new tenant: `intact`, 0 entries. Only the exported anchors reveal it | `store.py` | Phase 7 |
 | The production image also installs pytest, MCP and test tools | `Dockerfile` | Phase 2, done |
-| After a host restart, Compose brings back the control plane and checkout but not the database, because only the app services have a restart policy. Seen in Phase 2 | `docker-compose.yml` | Phase 4 |
+| After a host restart, Compose brings back the control plane and checkout but not the database, because only the app services have a restart policy. Seen in Phase 2 | `docker-compose.yml` | Phase 4, done: D-21 |
 
 ---
 
@@ -430,6 +440,11 @@ Use the starter kit. For each part: type it, run it, break it, answer the "Expla
 
 ## Phase 4: failure drills
 
+**Status: built on 26 December 2026 as v0.2.4, tested locally.** All six drills are in `tests/test_failure_drills.py`, and each has been seen failing. They found five defects, D-17 to D-21. Two points differ from the table below:
+
+- **4.2:** the drill needs Prometheus to be up at approval and to stop afterwards. With a dead URL from the start there is no baseline, so the guard returns before it asks anything.
+- **4.3:** "none passes its lease" was false for any outage longer than about 6 s. The drill now uses 8 s and 12 s. My first fix helped at 8 s and made 12 s worse, which is why there are two.
+
 **Goal.** §13.1 has no row marked "not separately tested". Setup, assertion and the usual false pass for each drill are in the agent skill's `failure-drills.md`.
 
 | # | Drill | Assertion that matters | False pass to avoid |
@@ -446,7 +461,11 @@ Then two from section 3.3:
 | 4.5 | Uploads must not starve sync | Fill the escrow and hang `/permits`. Assert that sync still happens within the lease. If it does not, limit commits to one attempt between syncs. Do not add a thread before measuring: §19 shows that extra wake-ups cost CPU |
 | 4.6 | One bad tenant | Make housekeeping fail for the first tenant. Assert the second still expires its probes. Move the `try` inside the loop |
 
-**Accept when** each drill passes, each has been seen failing once, and §13.1 can say "Tested" for all rows.
+**Accept when**
+
+- [x] Each drill passes, on 3.12, 3.13 and 3.14.
+- [x] Each has been seen failing once: `benchmarks/results/failure-drills.txt`.
+- [ ] §13.1 says "Tested" for all rows. The tests are there. The Rev 2 text waits for your approval, see [section 10](#10-proposed-rev-2-amendments).
 
 ---
 
@@ -673,6 +692,7 @@ Rev 2 has **not** been edited. These lines are out of date or contradicted by a 
 | 6.8 | SDK is under 800 lines | About 830 lines after hardening | Phase 1 |
 | 7.2 | No 429 | Quota response | Phase 6 |
 | 13.1 | Four rows "not separately tested" | Tested | Phase 4 |
+| 13.1 | Retry storm: exponential backoff to half the lease, ± 20% jitter | Add: while the lease still runs, it also tries before the end, then at the normal pace (D-17) | Phase 4 |
 | 13.1, 14 | Kill switch | It stops disclosure too. A request already sent cannot be recalled | Phase 1 |
 | 17.2 | No Kubernetes API access | One narrow exception, if option A is chosen | Phase 6 |
 | 17.1, 17.3 | Compose and the pipeline are Written, never run | Tested | Phase 2 |

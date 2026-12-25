@@ -22,7 +22,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 RUNS = ROOT / "rebuild" / "runs"
 KIT = ROOT / ".claude/skills/RuntimeLens_starter_code.md"
 ENGINE, CAPTURE, STORE, E2E = (f"tests/test_{n}.py" for n in ("engine", "capture_and_spec", "control_plane", "end_to_end"))
-V021, V022 = "tests/test_regressions_v021.py", "tests/test_regressions_v022.py"
+V021, V022, DRILLS = "tests/test_regressions_v021.py", "tests/test_regressions_v022.py", "tests/test_failure_drills.py"
 
 # names: what `start` blanks. None means the whole file. kit: the part to type first.
 STEPS = {
@@ -41,7 +41,8 @@ STEPS = {
     "3.5": dict(file="control_plane/schema.sql", kit=5, names=["grant_slot"], tests=[STORE], db=True),
     "3.6": dict(file="runtimelens/agent.py", kit=6, names=["Agent._commit"], db=True, tests=[
                     f"{E2E}::test_one_user_across_a_fleet", f"{E2E}::test_first_occurrence_is_captured_on_any_worker",
-                    f"{V022}::test_d04_kill_switch_stops_disclosure", f"{V022}::test_d04b_kill_switch_between_permit_and_upload"]),
+                    f"{V022}::test_d04_kill_switch_stops_disclosure", f"{V022}::test_d04b_kill_switch_between_permit_and_upload",
+                    f"{DRILLS}::test_worker_killed_after_a_grant_burns_the_slot", f"{DRILLS}::test_hung_uploads_do_not_starve_sync"]),
     "engine": dict(file="runtimelens/engine.py", names=None, tests=[ENGINE], hide="Probe",
                    note="A test replaces runtimelens.engine.snapshot, so import snapshot from .capture by name."),
     "capture": dict(file="runtimelens/capture.py", names=None, tests=[CAPTURE, V022], db=True),

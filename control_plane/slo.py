@@ -6,6 +6,7 @@ only when a short and a long window agree.
 """
 import copy
 import functools
+import http.client
 import json
 import os
 import urllib.parse
@@ -33,7 +34,7 @@ class SloGuard:
                 result = json.load(response)["data"]["result"]
             value = float(result[0]["value"][1]) if result else None
             return None if value is None or value != value else value
-        except (OSError, ValueError, KeyError, IndexError):
+        except (OSError, ValueError, KeyError, IndexError, TypeError, http.client.HTTPException):
             return None
 
     def for_one_pass(self) -> "SloGuard":
