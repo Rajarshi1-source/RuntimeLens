@@ -91,6 +91,30 @@ def test_d04_kill_switch_stops_disclosure(lab, tmp_path, monkeypatch):
     assert agent.engine.counts["escrow_destroyed"] == 1
 
 
+def compiled(body):
+    space = {}
+    exec(textwrap.dedent(body), space)                 # test source, not user input
+    return space["f"].__code__
+
+
+def test_d05_fingerprint_sees_nested_code():
+    a = compiled("def f(x):\n    return list(map(lambda i: i + 1, x))\n")
+    b = compiled("def f(x):\n    return list(map(lambda i: i * 9, x))\n")
+    assert fingerprint(a) != fingerprint(b)
+
+
+def test_d05b_fingerprint_sees_set_constants():
+    a = compiled("def f(x):\n    return x in {1, 2}\n")
+    b = compiled("def f(x):\n    return x in {7, 8}\n")
+    assert fingerprint(a) != fingerprint(b)
+
+
+def test_d05c_fingerprint_sees_moved_lines():
+    a = compiled("def f(x):\n    y = x\n    return y\n")
+    b = compiled("def f(x):\n    # comment\n    y = x\n    return y\n")
+    assert fingerprint(a) != fingerprint(b)            # line_offset now points elsewhere
+
+
 class Slotted:
     __slots__ = ("total",)
 
@@ -98,6 +122,25 @@ class Slotted:
 def test_d08_one_unreadable_field_does_not_lose_the_rest():
     out = snapshot({"ok": 1, "cls": Slotted}, ["ok", "cls.total"], {"ok": {}, "cls.total": {}}, b"k")
     assert out["ok"] == 1 and "withheld" in out["cls.total"]
+
+
+def test_d05d_fingerprint_sees_swapped_constants():
+    a = compiled("def f():\n    low = 1000\n    high = 2000\n    return high - low\n")
+    b = compiled("def f():\n    low = 2000\n    high = 1000\n    return high - low\n")
+    assert fingerprint(a) != fingerprint(b)
+
+
+def test_d05e_fingerprint_sees_a_changed_set_member():
+    a = compiled("def f(x):\n    return x in {'a', 'b'}\n")
+    b = compiled("def f(x):\n    return x in {'a', 'c'}\n")
+    assert fingerprint(a) != fingerprint(b)
+
+
+def test_d05f_fingerprint_is_stable_across_hash_seeds():
+    code = "import runtimelens.policy as p; f = lambda x: x in {'a', 'b', 'c', 'd'}; print(p.fingerprint(f.__code__))"
+    seen = {subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True,
+                           env={**os.environ, "PYTHONHASHSEED": s, "PYTHONPATH": os.getcwd()}).stdout for s in ("1", "2", "3")}
+    assert len(seen) == 1
 
 
 def test_d04b_kill_switch_between_permit_and_upload(lab, tmp_path, monkeypatch):
@@ -115,3 +158,19 @@ def test_d04b_kill_switch_between_permit_and_upload(lab, tmp_path, monkeypatch):
     agent._commit({"event_id": "e", "probe_id": "p", "values": {"discount": 1}})
     assert sent == ["/v1/agent/permits"]
     assert agent.engine.counts["escrow_destroyed"] == 1 and agent.engine.counts["disclosed"] == 0
+
+
+@pytest.mark.parametrize("a, b", [
+    ("def f(a, b): return a", "def f(a, *, b): return a"),
+    ("def f(a, b): return a", "def f(a, b, /): return a"),
+    ("def f(a): return a", "async def f(a): return a"),
+], ids=["keyword_only", "positional_only", "async"])
+def test_d05g_fingerprint_sees_the_signature(a, b):
+    assert fingerprint(compiled(a)) != fingerprint(compiled(b))
+
+
+def test_d05h_fingerprint_sees_the_exception_table():
+    a = compiled("def f(x):\n    try:\n        return x\n    except ValueError:\n        return 0\n")
+    assert a.co_exceptiontable
+    b = a.replace(co_exceptiontable=b"")               # same bytecode, but the error is no longer caught
+    assert fingerprint(a) != fingerprint(b)
