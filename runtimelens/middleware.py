@@ -22,7 +22,7 @@ class LensMiddleware:
         subject = trace = None
         for name, value in scope["headers"]:
             if name == self.header:
-                subject = subject_ref(self.salt, value.decode("latin-1"))
+                subject = subject_ref(self.salt, value)              # the raw header bytes
             elif name == b"traceparent" and (match := _TRACEPARENT.match(value)):
                 trace = match.group(1).decode()
         if subject not in engine.by_subject:               # a bystander: no scope, no trace id, no lock

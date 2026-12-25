@@ -115,6 +115,55 @@ def test_d05c_fingerprint_sees_moved_lines():
     assert fingerprint(a) != fingerprint(b)            # line_offset now points elsewhere
 
 
+def test_d06_condition_without_fields_is_rejected():
+    pack = [{"id": "always", "claim": "", "tests": ["1 == 1"]}, {"id": "stale", "claim": "", "tests": ["a != b"]}]
+    try:
+        verdict = judge(pack, [{"event_id": "e", "payload": {"a": 1, "b": 1}}])
+    except BadHypothesis:
+        return
+    print(verdict["status"], verdict["supported"])
+    assert verdict["supported"] != "always"
+
+
+def test_d06b_bare_name_in_boolean():
+    pack = [{"id": "h", "claim": "", "tests": ["flag and a != b"]}]
+    try:
+        verdict = judge(pack, [{"event_id": "e", "payload": {"flag": 0, "a": 1, "b": 2}}])
+    except BadHypothesis:
+        return
+    print(verdict["status"])
+    assert verdict["status"] != "supported"
+
+
+def export(payload, tmp_path, monkeypatch, capsys):
+    import rl
+    monkeypatch.setattr(rl, "call", lambda *a, **k: [{"event_id": str(uuid.UUID(int=1)), "payload": payload}])
+    rl.export_test(types.SimpleNamespace(probe="p"))
+    return capsys.readouterr().out
+
+
+BASE = {"order.total": 500, "order.currency": "INR", "cached_rev": 1, "active_rev": 2, "cached_currency": "INR", "discount": 750}
+
+
+def test_d07_export_test_never_emits_code_from_evidence(tmp_path, monkeypatch, capsys):
+    marker = tmp_path / "owned"
+    evil = f"1, **(open({str(marker)!r}, 'w').close() or {{}})"
+    out = export({**BASE, "cached_rev": evil}, tmp_path, monkeypatch, capsys)
+    (tmp_path / "test_gen.py").write_text(out)
+    subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", str(tmp_path / "test_gen.py")], capture_output=True,
+                   env={**os.environ, "PYTHONPATH": os.getcwd()})
+    assert not marker.exists(), "captured text ran as code on the reviewer's machine"
+
+
+def test_d07b_export_test_handles_decimal(tmp_path, monkeypatch, capsys):
+    out = export({**BASE, "order.total": {"decimal": "500.00"}, "discount": {"decimal": "750.00"}}, tmp_path, monkeypatch, capsys)
+    (tmp_path / "test_gen.py").write_text(out)
+    done = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", str(tmp_path / "test_gen.py")], capture_output=True, text=True,
+                          env={**os.environ, "PYTHONPATH": os.getcwd()})
+    print(done.stdout[-600:])
+    assert "Invalid order price" in done.stdout and "TypeError" not in done.stdout
+
+
 class Slotted:
     __slots__ = ("total",)
 
@@ -122,6 +171,25 @@ class Slotted:
 def test_d08_one_unreadable_field_does_not_lose_the_rest():
     out = snapshot({"ok": 1, "cls": Slotted}, ["ok", "cls.total"], {"ok": {}, "cls.total": {}}, b"k")
     assert out["ok"] == 1 and "withheld" in out["cls.total"]
+
+
+def test_d13_non_ascii_subject_matches_between_cli_and_worker():
+    from runtimelens.spec import subject_ref
+    typed = subject_ref("salt", "jos\u00e9")
+    from runtimelens.middleware import LensMiddleware
+    seen = []
+
+    class Table(dict):
+        def __contains__(self, key):
+            seen.append(key)
+            return False
+    engine = types.SimpleNamespace(policy=types.SimpleNamespace(subject_header="x-subject", subject_salt="salt"), probes={1: 1},
+                                   by_subject=Table())
+
+    async def app(*_):
+        pass
+    asyncio.run(LensMiddleware(app, engine)({"type": "http", "headers": [(b"x-subject", "jos\u00e9".encode())]}, None, None))
+    assert seen == [typed]
 
 
 def test_d05d_fingerprint_sees_swapped_constants():

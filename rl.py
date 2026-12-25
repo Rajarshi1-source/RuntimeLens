@@ -1,11 +1,13 @@
 """Operator CLI. `python rl.py init` creates a local lab; the reviewer key stays on this machine."""
 import argparse
+import decimal
 import hashlib
 import json
 import os
 import secrets
 import sys
 import time
+import uuid
 
 import httpx
 
@@ -112,22 +114,33 @@ def diagnose(args):
     show(judge(pack(args), call("investigator", "GET", f"/v1/probes/{args.probe}/evidence")))
 
 
+def literal(value) -> str | None:
+    """Python source for a captured scalar, or None. Evidence is data: only repr() of known types is emitted."""
+    if type(value) in (int, float, bool, str):
+        return repr(value)
+    if type(value) is dict and set(value) == {"decimal"}:
+        return f"Decimal({str(decimal.Decimal(value['decimal']))!r})"
+    return None
+
+
 def export_test(args):
     """Turn one approved snapshot into a local reproduction. Works for the demo target's inputs."""
     rows = call("investigator", "GET", f"/v1/probes/{args.probe}/evidence")
     needed = {"order.total", "order.currency", "cached_rev", "active_rev", "cached_currency", "discount"}
-    row = next((r for r in rows if needed <= set(r["payload"])), None)
+    row = next((r for r in rows if all(literal(r["payload"].get(f)) for f in needed)), None)
     if row is None:
         sys.exit("Not reproducible from this evidence. Fields needed: " + ", ".join(sorted(needed)))
-    v = row["payload"]
-    print(f'''"""Regression test generated from evidence {row["event_id"]}. Review before committing."""
+    v = {f: literal(row["payload"][f]) for f in needed}
+    print(f'''"""Regression test generated from evidence {uuid.UUID(row["event_id"])}. Review before committing."""
+from decimal import Decimal  # noqa: F401
+
 from demo.checkout import RATE, Order, User, calculate_discount
 
 
 def test_checkout_does_not_reject_valid_order():
-    rate = RATE[({v["cached_currency"]!r}, {v["order.currency"]!r})]
-    cache = {{"captured": {{"rev": {v["cached_rev"]}, "amount": {v["discount"]} // rate, "currency": {v["cached_currency"]!r}}}}}
-    price = calculate_discount(User("captured", "", ""), Order({v["order.total"]}, {v["order.currency"]!r}), cache, {v["active_rev"]})
+    rate = RATE[({v["cached_currency"]}, {v["order.currency"]})]
+    cache = {{"captured": {{"rev": {v["cached_rev"]}, "amount": {v["discount"]} // rate, "currency": {v["cached_currency"]}}}}}
+    price = calculate_discount(User("captured", "", ""), Order({v["order.total"]}, {v["order.currency"]}), cache, {v["active_rev"]})
     assert price >= 0''')
 
 

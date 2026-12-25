@@ -88,7 +88,7 @@ async def checkout(x_subject: str = Header("guest"), traceparent: str = Header("
         price = calculate_discount(user, order, CACHE, ACTIVE_REV)
         return {"status": "accepted", "price": price}
     except ValueError as error:
-        ref = hmac.new(os.getenv("RL_SUBJECT_SALT", "").encode(), x_subject.encode(), hashlib.sha256).hexdigest()[:24]
+        ref = hmac.new(os.getenv("RL_SUBJECT_SALT", "").encode(), x_subject.encode("latin-1"), hashlib.sha256).hexdigest()[:24]
         print(json.dumps({"level": "ERROR", "message": str(error), "path": "/api/checkout", "status": 500,
                           "subject_ref": ref, "trace_id": traceparent[3:35]}), file=sys.stderr, flush=True)
         if logger:

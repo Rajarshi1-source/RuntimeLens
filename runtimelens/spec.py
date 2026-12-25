@@ -25,9 +25,10 @@ def spec_hash(spec: dict) -> str:
     return hashlib.sha256(canonical(spec)).hexdigest()
 
 
-def subject_ref(salt: str, subject: str) -> str:
+def subject_ref(salt: str, subject: str | bytes) -> str:
     """Pseudonym for a user. The raw identity never leaves the application process."""
-    return hmac.digest(salt.encode(), subject.encode(), "sha256").hex()[:24]
+    raw = subject.encode() if isinstance(subject, str) else subject
+    return hmac.digest(salt.encode(), raw, "sha256").hex()[:24]
 
 
 def new_keypair() -> tuple[str, str]:
