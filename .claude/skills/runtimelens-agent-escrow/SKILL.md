@@ -52,7 +52,7 @@ It was hard to notice because the agent swallows sync errors and the alerts coun
 | Value | Default | Rule |
 | --- | --- | --- |
 | Poll interval | 1 s ± 20% | Jitter stops synchronised polling |
-| Backoff | Doubles to at most half the lease | Must stay under the lease, or one blip disarms the fleet |
+| Backoff | Doubles to at most half the lease | That alone is not enough: with jitter it is 9 s, so an 8 s outage cost a third of the workers their lease (D-17). While the lease runs, `_sync_if_due` also tries before it ends, then at the normal pace. Check any change at 8 s **and** 12 s |
 | Lease | 15 s | No successful sync for this long: disarm all |
 | Request timeout | 2 s | |
 | Expiry | Smaller of signed expiry and signed TTL | Converted once to a monotonic deadline |
@@ -88,11 +88,12 @@ Poll slowly when idle and every second when busy. Things that go wrong:
 
 - Keep the same `event_id` on every retry. A lost reply then returns the same slot.
 - Stop on any 4xx. Retrying a 409 only adds load.
+- Call `_sync_if_due` between attempts. Without it, three slow attempts can outlast the lease (D-18).
 - Three attempts, then destroy and count `escrow_destroyed`. Never keep evidence for later.
 
-## Failure tests still missing from v0.2
+## Failure drills
 
-Read `references/failure-drills.md` when adding one. It has the setup, the assertion that matters and the usual false pass for each.
+All are in `tests/test_failure_drills.py`. Read `references/failure-drills.md` before changing or adding one. It has the setup, the assertion that matters and the usual false pass for each.
 
 > **Interview line.** "Three captures and a hundred pods gives you 300 with a naive limit. I limit what leaves the process, not what is read, so the pod that sees the rare failure never has to be lucky."
 

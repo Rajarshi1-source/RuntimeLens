@@ -1,0 +1,83 @@
+Failure drills, tests/test_failure_drills.py. Commit a647df5, 26 December 2026, Docker under WSL2, PostgreSQL 18.7. CPython 3.14.11.
+
+== The final test files against v0.2.3 (commit 0069676). 8 of 16 drill cases fail, and the Compose check.
+   test_backoff_stays_long_once_the_lease_is_gone fails only because v0.2.3 has no such method. Its behaviour there was correct.
+E   http.client.BadStatusLine: not http at all
+E   http.client.IncompleteRead: IncompleteRead(2 bytes read, 498 more expected)
+E   TypeError: 'NoneType' object is not subscriptable
+E   AttributeError: 'Agent' object has no attribute '_sync_if_due'
+E   psycopg.errors.LockNotAvailable: canceling statement due to lock timeout
+FAILED tests/test_failure_drills.py::test_a_broken_prometheus_is_no_reading[not-http]
+FAILED tests/test_failure_drills.py::test_a_broken_prometheus_is_no_reading[cut-off]
+FAILED tests/test_failure_drills.py::test_a_broken_prometheus_is_no_reading[null]
+FAILED tests/test_failure_drills.py::test_backoff_stays_long_once_the_lease_is_gone
+FAILED tests/test_failure_drills.py::test_one_bad_tenant_does_not_stop_housekeeping_for_the_next
+================== 5 failed, 8 passed, 3 deselected in 16.52s ==================
+tests/test_failure_drills.py::test_a_fleet_returns_spread_out_and_inside_its_lease[8] away at most 16.8 s, past the lease 34, busiest 100 ms 7, refused polls per worker a
+tests/test_failure_drills.py::test_a_fleet_returns_spread_out_and_inside_its_lease[12] away at most 16.5 s, past the lease 38, busiest 100 ms 9, refused polls per worker 
+tests/test_failure_drills.py::test_hung_uploads_do_not_starve_sync 2 syncs, longest gap 7.5 s, closed {'92321cdd-2eab-4887-bf07-c9617d740802': 'control_plane_lost'}
+E   assert 16.772212242000023 < 15.0
+E   assert 16.512356314000044 < 15.0
+E   AssertionError: assert 'control_plane_lost' not in dict_values(['control_plane_lost'])
+FAILED tests/test_failure_drills.py::test_a_fleet_returns_spread_out_and_inside_its_lease[8]
+FAILED tests/test_failure_drills.py::test_a_fleet_returns_spread_out_and_inside_its_lease[12]
+FAILED tests/test_failure_drills.py::test_hung_uploads_do_not_starve_sync - A...
+====================== 3 failed, 13 deselected in 47.33s =======================
+E   assert ('    restart: unless-stopped' in ['    image: postgres:18.7', '    environment: {POSTGRES_PASSWORD: "${RL_DB_PASSWORD}", RL_DB_PASSWORD: "${RL_DB_PASSWORD}"}'
+FAILED tests/test_delivery.py::test_compose_restarts_the_database_like_the_services_that_need_it
+========================= 1 failed, 5 passed in 4.57s ==========================
+
+== v0.2.4, timing drills, four more runs at the same time (outage of 8 s, then 12 s, then hung uploads)
+away at most 12.9 s, past the lease 0, busiest 100 ms 10, refused polls per worker at most 3
+away at most 13.5 s, past the lease 0, busiest 100 ms 23, refused polls per worker at most 4
+4 syncs, longest gap 3.2 s, closed {}
+3 passed, 13 deselected in 40.47s
+away at most 13.0 s, past the lease 0, busiest 100 ms 10, refused polls per worker at most 3
+away at most 13.5 s, past the lease 0, busiest 100 ms 19, refused polls per worker at most 5
+5 syncs, longest gap 2.7 s, closed {}
+3 passed, 13 deselected in 40.48s
+away at most 13.0 s, past the lease 0, busiest 100 ms 9, refused polls per worker at most 3
+away at most 13.6 s, past the lease 0, busiest 100 ms 21, refused polls per worker at most 5
+5 syncs, longest gap 3.1 s, closed {}
+3 passed, 13 deselected in 40.32s
+away at most 13.0 s, past the lease 0, busiest 100 ms 12, refused polls per worker at most 3
+away at most 13.5 s, past the lease 0, busiest 100 ms 22, refused polls per worker at most 5
+5 syncs, longest gap 2.5 s, closed {}
+3 passed, 13 deselected in 40.48s
+
+== One break planted at a time in v0.2.4: break | result | first error
+4.1 throw when the queue is full | 1 failed | assert (1, 0) == (1, 2)
+4.1 wait for room in the queue | 1 failed | assert (1018.86446457 - 1017.862447555) < 1
+4.2 no reading counts as a regression | 1 failed | AssertionError: assert {'active', 'revoked'} == {'active', 'expired'}
+4.3 my first attempt | 1 failed, 1 passed | assert 21.092830737999975 < 15.0
+4.3 no backoff | 2 failed | AssertionError: assert 9 <= (8 * 0.6)
+4.3 no jitter | 2 failed | assert 65 <= (100 / 3)
+4.3 normal pace for ever | 1 failed | assert (1018.9788475408568 - 1017.862658109) > 5
+4.3 the v0.2.3 delay | 2 failed | assert 16.570865034999997 < 15.0
+4.4 housekeeping returns unused slots | 1 failed | AssertionError: assert (0, 'active') == (1, 'exhausted')
+4.5 no sync between attempts | 1 failed | AssertionError: assert 'control_plane_lost' not in dict_values(['control_plane_lost'])
+4.6 carry on without a database | 1 failed | Failed: DID NOT RAISE PoolTimeout
+4.6 one try around all tenants | 1 failed | psycopg.errors.LockNotAvailable: canceling statement due to lock timeout
+
+== By hand, 20 workers, default 15 s lease, permits take 1.8 s and uploads hang: longest gap between syncs
+v0.2.3: 12.6 to 13.4 s
+v0.2.4: 4.3 to 5.0 s
+
+== Simulation of the retry rule alone, 20,000 workers per row
+Workers sync together at t=0; polls fail in (0.5, 0.5+D). Default settings: 1 s interval, 15 s lease, 2 s request timeout.
+Columns: % of workers past the lease | busiest 100 ms after the outage, % of workers | failed polls per worker | peak failed polls per worker per second
+outage s   v0.2.3                  first attempt           v0.2.4
+     3    0.0   6.3  2.0 0.50     0.0   6.4  2.0 0.50     0.0   6.7  2.0 0.50
+     5    0.0   6.5  2.0 0.50     0.0   6.5  2.0 0.51     0.0   6.4  2.0 0.51
+     6    1.8   6.6  2.2 0.51     0.0   6.5  2.2 0.51     0.0   6.3  2.2 0.51
+     7   22.2   5.0  2.8 0.50     0.0   5.1  2.8 0.50     0.0   5.0  2.8 0.50
+     8   33.5   3.5  3.0 0.50     0.0   5.2  3.0 0.50     0.0   5.5  3.0 0.50
+     9   33.4   3.5  3.0 0.50     0.0   5.3  3.0 0.51     0.0   5.3  3.0 0.51
+    10   33.1   3.5  3.0 0.50     0.0   5.4  3.0 0.50     0.0   5.2  3.0 0.50
+    11   33.3   3.5  3.0 0.51     0.0   9.3  3.2 0.51     0.0   9.6  3.2 0.50
+    12   34.9   3.5  3.0 0.51    38.6  12.9  3.8 0.50     0.0  17.0  3.8 0.50
+    13   52.0   3.5  3.2 0.50   100.0   3.6  4.4 0.90     0.0  14.4  4.8 1.00
+    14   83.4   3.4  3.5 0.51   100.0   3.6  4.4 0.90    39.4  13.1  5.8 1.00
+    20  100.0   3.0  4.1 0.50   100.0   3.5  5.0 0.90   100.0   3.6  7.4 1.00
+    60  100.0   1.7  9.7 0.51   100.0   1.8 10.3 0.90   100.0   1.9 12.9 1.00
+'first attempt' is commit 47adbe3. It was worse than v0.2.3 from 12 s on, so it was replaced.

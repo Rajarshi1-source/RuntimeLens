@@ -42,6 +42,9 @@ Run `python rl.py show <probe_id>` and read `baseline_error_ratio`. A number, in
 ## Control plane down
 Checkout is unaffected. New approvals and disclosures stop. Check `/readyz`: a 503 there with a healthy `/healthz` means PostgreSQL. Restore it, then propose again. Old probes stay closed.
 
+## Housekeeping failed for one tenant
+The log says `housekeeping failed: tenant=<id> <error>` every few seconds. That tenant's probes are not marked expired and its evidence is not purged, but workers still stop on their own clock. Other tenants are fine. `LockNotAvailable` means another session holds a row: find it in `pg_stat_activity`. A line without `tenant=` means the database is down.
+
 ## The API answers 500
 The log line starts with `unhandled`, then the error type and stack. The message is left out on purpose, because a database error can quote captured values. A 422 with `value cannot be stored` is not an outage: the worker sent something PostgreSQL rejects.
 
