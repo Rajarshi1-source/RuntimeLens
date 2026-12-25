@@ -28,6 +28,8 @@ This plan implements [`RuntimeLens_Implementation_Plan_REV2.md`](RuntimeLens_Imp
 
 ### 2.1 Repository contents
 
+This is the state **before** Phase 0. Phase 0 has since fixed every row except the GitHub visibility and the missing CI runs.
+
 | Item | Finding |
 | --- | --- |
 | Source files tracked in Git | **None.** Only plans, zips and skills |
@@ -255,6 +257,8 @@ Phase 8 can wait without blocking the résumé. It is a stretch goal in Rev 2 be
 
 ## Phase 0: turn the zips into a source tree
 
+**Status: done on 25 December 2026** on branch `chore/import-v0.2.1`. Results are in [`docs/EVIDENCE.md`](docs/EVIDENCE.md).
+
 **Goal.** A fresh clone contains runnable code, and `.rl/` cannot be committed.
 
 **Work on a branch**, `chore/import-v0.2.1`. Work from WSL2 on the Linux filesystem (§17, platform skill). This machine has Docker inside the `Ubuntu-D` distribution and not on Windows.
@@ -267,7 +271,7 @@ Phase 8 can wait without blocking the résumé. It is a stretch goal in Rev 2 be
 | 0.4 | Overlay v0.2.1 | Unzip `RuntimeLens-v0.2.1-fixes.zip` elsewhere, then copy the **contents** of its `RuntimeLens-v0.2.1-fixes/` folder over the root. Unzipped in place, it creates a subfolder and changes nothing. Move `FIXES.md` to `docs/FIXES-v0.2.1.md` |
 | 0.5 | **Set the executable bit** | See below. Windows has `core.fileMode=false`, so Git would store the scripts as 0644 and `make demo` in CI would fail with "Permission denied" |
 | 0.6 | Fix the version | `0.2.1` in `pyproject.toml`, `runtimelens/__init__.py` and the `FastAPI(...)` call. All three still say 0.2.0 |
-| 0.7 | Archive | `git mv` the four zips to `archive/zips/`, and the Rev 1 Markdown and PDF to `archive/rev1/` with a one-line `SUPERSEDED.md`. The `.skill` files and loose reference copies can go to `archive/skills/`. Update the paths in `CLAUDE.md` |
+| 0.7 | Archive | `git mv` the four zips to `archive/zips/`, and the Rev 1 Markdown and PDF to `archive/rev1/`, with an `archive/README.md` that marks them superseded. The `.skill` files and loose reference copies can go to `archive/skills/`. Update the paths in `CLAUDE.md` |
 | 0.8 | Commit in two steps | First plain v0.2, then the v0.2.1 overlay, so the four fixes are readable as a diff |
 
 ```bash
@@ -277,11 +281,11 @@ git ls-files -s '*.sh'        # every line must start with 100755
 
 **Accept when**
 
-- [ ] `git ls-files | grep -c '\.py$'` is above 20 and `git ls-files -s '*.sh'` shows only `100755`.
-- [ ] `python rl.py init && git status --short` lists nothing under `.rl/`. Delete that test folder afterwards.
-- [ ] `tests/test_regressions_v021.py` exists and no `RuntimeLens-v0.2.1-fixes/` folder does. Check this before Phase 1: **the hardening patch also applies cleanly to plain v0.2**, so it will not warn you.
-- [ ] In a fresh clone, the suite gives 79 passed and 2 skipped on 3.14 with PostgreSQL 18.7.
-- [ ] `git grep -nE 'BEGIN .*PRIVATE|gh[pousr]_|AKIA'` finds only the test fixtures and the patterns in `capture.py`.
+- [x] `git ls-files | grep -c '\.py$'` is above 20 and `git ls-files -s '*.sh'` shows only `100755`.
+- [x] `python rl.py init && git status --short` lists nothing under `.rl/`. Delete that test folder afterwards.
+- [x] `tests/test_regressions_v021.py` exists and no `RuntimeLens-v0.2.1-fixes/` folder does. Check this before Phase 1: **the hardening patch also applies cleanly to plain v0.2**, so it will not warn you.
+- [x] In a fresh clone, the suite gives 79 passed and 2 skipped on 3.14 with PostgreSQL 18.7. The attach test needs ptrace rights. In a container that means root with `SYS_PTRACE`; for a normal user the capability has no effect.
+- [x] `git grep -nE 'BEGIN .*PRIVATE|gh[pousr]_|AKIA'` finds only the test fixtures, the patterns in `capture.py` and this line.
 
 **Undo.** Delete the branch. Nothing outside the repository changes.
 

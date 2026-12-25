@@ -1,0 +1,149 @@
+"""Needs PostgreSQL. Set RL_TEST_OWNER_DSN and RL_TEST_APP_DSN (see README)."""
+import threading
+import time
+import uuid
+
+import httpx
+import psycopg
+import pytest
+
+from control_plane.store import Conflict, Store
+from runtimelens.spec import spec_hash
+from tests.conftest import APP_DSN, OWNER_DSN, TARGET, Lab
+
+pytestmark = pytest.mark.skipif(not APP_DSN, reason="PostgreSQL not configured")
+
+
+@pytest.fixture
+def store():
+    store = Store(APP_DSN, max_size=20)
+    store.open()
+    yield store
+    store.close()
+
+
+def active(store, lab, **changes):
+    spec = lab.spec(**changes)
+    store.create(lab.tenant, spec, spec_hash(spec))
+    store.approve(lab.tenant, spec["probe_id"], lab.sign(spec), None)
+    return spec
+
+
+def test_100_workers_race_for_3_slots(store, lab):
+    spec, results, gate = active(store, lab), [], threading.Barrier(100)
+
+    def worker():
+        event, boot = str(uuid.uuid4()), str(uuid.uuid4())
+        gate.wait()
+        while True:
+            try:
+                results.append((store.grant(lab.tenant, spec["probe_id"], event, boot), event, boot))
+                return
+            except Exception:                          # pool pressure: retry the same event
+                time.sleep(0.05)
+    threads = [threading.Thread(target=worker) for _ in range(100)]
+    [t.start() for t in threads]
+    [t.join() for t in threads]
+    granted = sorted(r for r in results if r[0])
+    assert [g[0] for g in granted] == [1, 2, 3] and len(results) == 100
+    slot, event, boot = granted[0]                     # a lost reply is retried without burning a slot
+    assert store.grant(lab.tenant, spec["probe_id"], event, boot) == slot
+    assert store.grant(lab.tenant, spec["probe_id"], event, str(uuid.uuid4())) is None
+    assert store.probe(lab.tenant, spec["probe_id"])["state"] == "exhausted"
+
+
+def evidence(spec, slot, event, boot, **changes):
+    return {"probe_id": spec["probe_id"], "slot": slot, "event_id": event, "boot_id": boot, "trace_id": "a" * 32,
+            "captured_at": time.time(), "values": {f: 1 for f in spec["fields"]}, **changes}
+
+
+def test_evidence_needs_a_matching_permit(store, lab):
+    spec, event, boot = active(store, lab), str(uuid.uuid4()), str(uuid.uuid4())
+    assert not store.add_evidence(lab.tenant, evidence(spec, 1, event, boot), 60)
+    slot = store.grant(lab.tenant, spec["probe_id"], event, boot)
+    assert not store.add_evidence(lab.tenant, evidence(spec, slot, event, str(uuid.uuid4())), 60)
+    assert not store.add_evidence(lab.tenant, evidence(spec, slot, event, boot, values={"user.email": 1}), 60)
+    assert store.add_evidence(lab.tenant, evidence(spec, slot, event, boot), 60)
+    assert store.add_evidence(lab.tenant, evidence(spec, slot, event, boot), 60)     # duplicate delivery
+    assert len(store.evidence(lab.tenant, spec["probe_id"], "t")) == 1
+
+
+def test_revoked_probe_grants_and_stores_nothing(store, lab):
+    spec, event, boot = active(store, lab), str(uuid.uuid4()), str(uuid.uuid4())
+    slot = store.grant(lab.tenant, spec["probe_id"], event, boot)
+    store.revoke(lab.tenant, spec["probe_id"], "asha", "stop")
+    assert store.grant(lab.tenant, spec["probe_id"], str(uuid.uuid4()), boot) is None
+    assert not store.add_evidence(lab.tenant, evidence(spec, slot, event, boot), 60)
+    with pytest.raises(Conflict):
+        store.approve(lab.tenant, spec["probe_id"], lab.sign(spec), None)
+
+
+def test_expiry_and_retention(store, lab):
+    spec, event, boot = active(store, lab), str(uuid.uuid4()), str(uuid.uuid4())
+    slot = store.grant(lab.tenant, spec["probe_id"], event, boot)
+    store.add_evidence(lab.tenant, evidence(spec, slot, event, boot), 0)
+    with store.tx(lab.tenant) as conn:
+        conn.execute("UPDATE probe SET expires_at=now() WHERE tenant_id=%s", (lab.tenant,))
+    result = store.housekeep(lab.tenant)
+    assert (result["expired"], result["purged"]) == (1, 1)
+    assert store.grant(lab.tenant, spec["probe_id"], str(uuid.uuid4()), boot) is None
+
+
+def test_row_level_security_blocks_other_tenants(store, lab, tmp_path):
+    (tmp_path / "b").mkdir()
+    other, spec = Lab(tmp_path / "b"), active(store, lab)
+    with store.tx(other.tenant) as conn:               # a forgotten WHERE clause still leaks nothing
+        assert conn.execute("SELECT count(*) AS n FROM probe").fetchone()["n"] == 0
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            conn.execute("INSERT INTO audit VALUES (%s,1,'{}','','')", (lab.tenant,))
+    with store.pool.connection() as conn:              # no tenant set, no rows
+        assert conn.execute("SELECT count(*) AS n FROM probe").fetchone()["n"] == 0
+    assert store.probe(other.tenant, spec["probe_id"]) is None
+
+
+def test_audit_chain_detects_tampering(store, lab):
+    active(store, lab)
+    assert store.verify_audit(lab.tenant) == {**store.verify_audit(lab.tenant), "intact": True, "entries": 2}
+    with store.tx(lab.tenant) as conn, pytest.raises(psycopg.errors.InsufficientPrivilege):
+        conn.execute("UPDATE audit SET canon='{}'")    # the service role cannot
+    with psycopg.connect(OWNER_DSN, autocommit=True) as conn:       # a DBA can, and it shows
+        conn.execute("ALTER TABLE audit NO FORCE ROW LEVEL SECURITY")
+        conn.execute("UPDATE audit SET canon=replace(canon,'ravi','eve') WHERE tenant_id=%s AND seq=1", (lab.tenant,))
+        conn.execute("ALTER TABLE audit FORCE ROW LEVEL SECURITY")
+    assert store.verify_audit(lab.tenant) == {"intact": False, "first_bad_seq": 1}
+
+
+def test_api_roles_and_validation(lab, spawn):
+    cp = spawn("control_plane.app:app", RL_DSN=APP_DSN, RL_PRINCIPALS=lab.principals_path)
+    api = httpx.Client(base_url=cp.url, trust_env=False)
+    agent, reviewer, workload = (lab.headers(r) for r in ("investigator", "reviewer", "workload"))
+    spec = lab.spec()
+    body = {k: spec[k] for k in ("service", "release", "target", "fingerprint", "event", "subject_ref", "fields",
+                                 "purpose", "ttl_s", "hit_cap")}
+    assert api.get("/v1/targets").status_code == 401
+    assert api.post("/v1/proposals", json=body, headers=reviewer).status_code == 403
+    assert api.post("/v1/proposals", json=body, headers=agent).status_code == 409           # no live worker yet
+    sync = {"boot_id": str(uuid.uuid4()), "service": "checkout", "release": "v1", "python": "3.14", "states": {},
+            "counters": {}, "targets": [{"target": TARGET, "fingerprint": spec["fingerprint"],
+                                         "fields": {f: {"exposure": 1} for f in spec["fields"]}}]}
+    assert api.post("/v1/agent/sync", json=sync, headers=agent).status_code == 403
+    assert api.post("/v1/agent/sync", json=sync, headers=workload).json() == {"probes": []}
+    assert api.post("/v1/proposals", json={**body, "fields": ["user.password"]}, headers=agent).status_code == 422
+    assert api.post("/v1/proposals", json={**body, "extra": 1}, headers=agent).status_code == 422
+    made = api.post("/v1/proposals", json=body, headers=agent).json()
+    route = f"/v1/probes/{made['probe_id']}/approval"
+    good = lab.sign(made["spec"])
+    assert api.post(route, json=good, headers=agent).status_code == 403                     # agents cannot approve
+    assert api.post(route, json=lab.sign({**made["spec"], "hit_cap": 5}), headers=reviewer).status_code == 422
+    assert api.post("/v1/agent/sync", json=sync, headers=workload).json() == {"probes": []}  # still pending
+    assert api.post(route, json=good, headers=reviewer).json() == {"state": "active"}
+    assert api.post(route, json=good, headers=reviewer).status_code == 409                   # single use
+    assert len(api.post("/v1/agent/sync", json=sync, headers=workload).json()["probes"]) == 1
+    assert "rl_api_requests_total" in api.get("/metrics").text
+
+
+def test_fails_closed_without_a_database(lab, spawn):
+    cp = spawn("control_plane.app:app", RL_DSN="postgresql://rl_app@127.0.0.1:1/x", RL_PRINCIPALS=lab.principals_path)
+    api = httpx.Client(base_url=cp.url, trust_env=False, timeout=10)
+    assert api.get("/healthz").status_code == 200 and api.get("/readyz").status_code == 503
+    assert api.get("/v1/targets", headers=lab.headers("reviewer")).status_code == 503

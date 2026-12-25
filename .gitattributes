@@ -20,7 +20,10 @@
 *.yml text eol=lf
 *.toml text eol=lf
 
-# Docker and Linux
+# Docker and Linux. schema.sql is run inside the database container
+*.sql text eol=lf
+*.patch text eol=lf
+.dockerignore text eol=lf
 Dockerfile text eol=lf
 Makefile text eol=lf
 *.sh text eol=lf
@@ -37,3 +40,4 @@ Makefile text eol=lf
 *.jpeg binary
 *.gif binary
 *.ico binary
+*.skill binary

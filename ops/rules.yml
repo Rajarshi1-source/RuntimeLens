@@ -1,0 +1,25 @@
+# SLO: 99.9% of valid control plane requests succeed over 30 days. Burn-rate pairs from the Google SRE Workbook.
+groups:
+  - name: runtimelens-slo
+    rules:
+      - {record: "rl:errors:ratio5m", expr: 'sum(rate(rl_api_requests_total{code=~"5.."}[5m])) / sum(rate(rl_api_requests_total[5m]))'}
+      - {record: "rl:errors:ratio30m", expr: 'sum(rate(rl_api_requests_total{code=~"5.."}[30m])) / sum(rate(rl_api_requests_total[30m]))'}
+      - {record: "rl:errors:ratio1h", expr: 'sum(rate(rl_api_requests_total{code=~"5.."}[1h])) / sum(rate(rl_api_requests_total[1h]))'}
+      - {record: "rl:errors:ratio6h", expr: 'sum(rate(rl_api_requests_total{code=~"5.."}[6h])) / sum(rate(rl_api_requests_total[6h]))'}
+      - alert: ControlPlaneFastBurn
+        expr: rl:errors:ratio1h > 14.4 * 0.001 and rl:errors:ratio5m > 14.4 * 0.001
+        labels: {severity: page}
+        annotations: {summary: "Control plane is burning its 30-day budget 14x too fast", runbook: docs/RUNBOOKS.md#control-plane-down}
+      - alert: ControlPlaneSlowBurn
+        expr: rl:errors:ratio6h > 6 * 0.001 and rl:errors:ratio30m > 6 * 0.001
+        labels: {severity: page}
+        annotations: {summary: "Control plane is burning its 30-day budget 6x too fast", runbook: docs/RUNBOOKS.md#control-plane-down}
+      - alert: ProbeBreakerTripped
+        expr: sum by (tenant) (rl_fleet{what="trips"}) > 0
+        labels: {severity: ticket}
+        annotations: {summary: "A probe exceeded its overhead budget and was disarmed", runbook: docs/RUNBOOKS.md#breaker-tripped}
+      - alert: EvidenceLost
+        expr: sum by (tenant) (rl_fleet{what="errors"}) > 0
+        for: 5m
+        labels: {severity: ticket}
+        annotations: {summary: "Snapshot capture is failing inside workers", runbook: docs/RUNBOOKS.md#no-evidence}

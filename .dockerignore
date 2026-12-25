@@ -1,0 +1,10 @@
+.git
+.rl
+.venv
+**/__pycache__
+tests
+benchmarks
+archive
+plan-assets
+.claude
+docs

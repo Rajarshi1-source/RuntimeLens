@@ -1,0 +1,14 @@
+receivers:
+  otlp:
+    protocols:
+      http: {endpoint: "${env:OTLP_LISTEN:-0.0.0.0:4318}"}
+processors:
+  memory_limiter: {check_interval: 1s, limit_mib: 200}
+exporters:
+  otlp_http/tempo: {endpoint: "${env:TEMPO_OTLP:-http://tempo:4318}"}
+  otlp_http/loki: {endpoint: "${env:LOKI_OTLP:-http://loki:3100/otlp}"}
+service:
+  telemetry: {metrics: {level: none}}
+  pipelines:
+    traces: {receivers: [otlp], processors: [memory_limiter], exporters: [otlp_http/tempo]}
+    logs: {receivers: [otlp], processors: [memory_limiter], exporters: [otlp_http/loki]}
