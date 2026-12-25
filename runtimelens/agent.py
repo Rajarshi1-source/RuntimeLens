@@ -95,10 +95,11 @@ class Agent(threading.Thread):
         except Exception:
             self.failures += 1
         delay = min(self.interval_s * 2 ** min(self.failures, 4), self.policy.lease_s / 2)
-        # Half the lease, plus jitter, can overshoot what is left of it. Leave time for one more try.
-        left = (self.last_ok + self.policy.lease_s - TIMEOUT_S - time.monotonic()) / 1.2
-        if left > self.interval_s:
-            delay = min(delay, left)
+        # Half the lease, plus jitter, can overshoot what is left of it. So try again before it ends, and
+        # then at the normal pace until it has ended. Only after that is there nothing left to save.
+        gone = time.monotonic() - self.last_ok
+        if gone < self.policy.lease_s:
+            delay = min(delay, max((self.policy.lease_s - TIMEOUT_S - gone) / 1.2, self.interval_s))
         self.next_sync = time.monotonic() + delay * random.uniform(0.8, 1.2)
 
     def _disarm_all(self, why):

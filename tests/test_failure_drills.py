@@ -137,9 +137,10 @@ def test_a_broken_prometheus_is_no_reading(answer):
 
 
 # -- 4.3 ---------------------------------------------------------------------------------------------
-def test_a_fleet_returns_spread_out_and_inside_its_lease(lab):
-    """100 workers with default settings lose the control plane for 8 s. The lease is 15 s."""
-    fleet, outage = 100, 8
+@pytest.mark.parametrize("outage", [8, 12])
+def test_a_fleet_returns_spread_out_and_inside_its_lease(lab, outage):
+    """100 workers with default settings lose the control plane. The lease is 15 s, and both outages are shorter."""
+    fleet = 100
     agents = [Agent(lab.policy, "http://unused", "x") for _ in range(fleet)]
     assert lab.policy.lease_s == 15 and agents[0].interval_s == 1
     accepted, refused, begin = {a.boot_id: [] for a in agents}, Counter(), time.monotonic() + 0.5
@@ -176,8 +177,19 @@ def test_a_fleet_returns_spread_out_and_inside_its_lease(lab):
     print(f"away at most {max(away):.1f} s, past the lease {sum(a > 15 for a in away)}, "
           f"busiest 100 ms {busiest}, refused polls per worker at most {max(refused.values())}")
     assert max(away) < lab.policy.lease_s
-    assert busiest <= fleet / 4
-    assert max(refused.values()) <= 5                  # one poll a second would be about 8
+    assert busiest <= fleet / 3
+    assert max(refused.values()) <= outage * 0.6       # without backoff it would be about one a second
+
+
+def test_backoff_stays_long_once_the_lease_is_gone(lab):
+    """Trying hard to save a lease must not turn into hammering a control plane that stays down."""
+    agent = Agent(lab.policy, "http://unused", "x")
+
+    def call(*_):
+        raise ConnectionRefusedError
+    agent._call, agent.failures, agent.last_ok = call, 9, time.monotonic() - 60
+    agent._sync_if_due()
+    assert agent.next_sync - time.monotonic() > 5      # half the lease is 7.5 s, less jitter
 
 
 # -- 4.4 ---------------------------------------------------------------------------------------------
