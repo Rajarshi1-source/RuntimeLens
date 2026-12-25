@@ -6,6 +6,7 @@ import logging
 import os
 import re
 import time
+import traceback
 import uuid
 from contextlib import asynccontextmanager, suppress
 from typing import Annotated, Literal
@@ -50,6 +51,7 @@ async def housekeeping(app):
 
 
 def tidy(store: Store, guard: SloGuard):
+    guard = guard.for_one_pass()                       # ask Prometheus once per service and window
     for tenant in store.tenants():
         result = store.housekeep(tenant)               # idempotent, so replicas may overlap
         for probe in result["active"]:
@@ -81,7 +83,7 @@ async def lifespan(app):
     app.state.store.close()
 
 
-app = FastAPI(title="RuntimeLens control plane", version="0.2.1", lifespan=lifespan)
+app = FastAPI(title="RuntimeLens control plane", version="0.2.2", lifespan=lifespan)
 
 
 @app.middleware("http")
@@ -91,6 +93,10 @@ async def measure(request: Request, call_next):
         response = await call_next(request)
     except (psycopg.OperationalError, PoolTimeout):    # fail closed: no database, no new authority
         response = JSONResponse({"detail": "store unavailable"}, 503, headers={"Retry-After": "2"})
+    except Exception as error:                         # a bug must still burn the error budget
+        # Type and frames only: a database message can quote the row, and the row holds captured values.
+        log.error("unhandled %s\n%s", type(error).__name__, "".join(traceback.format_tb(error.__traceback__)))
+        response = JSONResponse({"detail": "internal error"}, 500)
     route = getattr(request.scope.get("route"), "path", "unmatched")
     REQUESTS.labels(route, response.status_code).inc()
     LATENCY.labels(route).observe(time.perf_counter() - started)
@@ -283,6 +289,11 @@ def agent_evidence(request: Request, body: Evidence, who: Workload):
     if not request.app.state.store.add_evidence(who.tenant, body.model_dump(), RETENTION_S):
         raise HTTPException(409, "permit, state or fields do not match")
     return {"stored": True}
+
+
+@app.exception_handler(psycopg.DataError)
+def unstorable(_request, _error):
+    return JSONResponse({"detail": "value cannot be stored"}, 422)      # 4xx, so the agent stops retrying
 
 
 @app.exception_handler(Conflict)

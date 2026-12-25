@@ -17,7 +17,7 @@ This plan implements [`RuntimeLens_Implementation_Plan_REV2.md`](RuntimeLens_Imp
 - **The repository contains no source code.** Every line of the MVP is inside zip files, so GitHub shows documents only and CI has never run. Fixing this is Phase 0.
 - **The MVP inside the zips is real and works.** v0.2 with the v0.2.1 fixes passes its suite on CPython 3.12, 3.13 and 3.14 with PostgreSQL 18.7. Docker Compose, which Rev 2 lists as never run, built and passed the demo.
 - **15 further defects were found.** All are reproduced or shown directly in the files. Two are urgent: a large string in a captured local stalls the customer's request, and `export-test` can run captured text as code on the reviewer's laptop.
-- **13 of the 15 already have a tested fix** in [`plan-assets/v0.2.2-hardening.patch`](plan-assets/v0.2.2-hardening.patch). It has not been applied. Phase 1 applies it.
+- **13 of the 15 are fixed in v0.2.2**, built in Phase 1: see [`docs/FIXES-v0.2.2.md`](docs/FIXES-v0.2.2.md).
 - **Not built yet:** adaptive polling, tenant quotas, model evaluation, real identity, and the metrics that two SLOs need.
 
 **Do these first, in this order:** Phase 0, Phase 1, Phase 2. Together they turn the zips into a public-ready repository with a CI badge. Everything after that can be reordered within the dependencies in [section 6](#6-phase-map).
@@ -102,7 +102,7 @@ Workers stopped arming after about 500 finished probes. The audit check gave fal
 
 P0 breaks one of Rev 2's top two requirements or runs untrusted input. P1 gives a wrong or missing result. P2 is robustness.
 
-| ID | P | Defect | Evidence | In patch |
+| ID | P | Defect | Evidence | Fixed in v0.2.2 |
 | --- | --- | --- | --- | --- |
 | **D-01** | P0 | **A long string in a captured field stalls the customer's request.** `minimise` runs the secret regex over the whole value and checks the length afterwards. The callback holds the event loop, so every request in that process waits | One field: 64 ms at 100 KB, 491 ms at 1 MB, 2.6 s at 5 MB. The breaker acts only after the call returns | Yes |
 | **D-07** | P0 | **`rl.py export-test` writes captured text into Python source without quoting it.** A crafted value in `cached_rev` runs when the reviewer runs the generated test. Separately, `Decimal` amounts from v0.2.1 produce a test that fails with `TypeError` | A captured string created a file on the reviewer's side | Yes |
@@ -267,7 +267,7 @@ Phase 8 can wait without blocking the résumé. It is a stretch goal in Rev 2 be
 | --- | --- | --- |
 | 0.1 | **Ignore secrets first** | Add `.rl/`, `*.egg-info/` and `reviewer.key` to the root `.gitignore`. Commit this alone, before any `rl.py init`. Closes D-12 |
 | 0.2 | Import v0.2 | Unzip `RuntimeLens-MVP-v0.2.zip`. Move the contents of its inner `RuntimeLens/` folder to the repository root |
-| 0.3 | Resolve three overlaps | Keep the root `.gitignore` from 0.1. Skip `docs/IMPLEMENTATION_PLAN_REV2.md`, because the root copy is the same text, and point the README link at the root file. Keep the root `.gitattributes`, and add `*.patch text eol=lf`. Add `archive`, `plan-assets` and `.claude` to `.dockerignore`, so they stay out of the build context |
+| 0.3 | Resolve three overlaps | Keep the root `.gitignore` from 0.1. Skip `docs/IMPLEMENTATION_PLAN_REV2.md`, because the root copy is the same text, and point the README link at the root file. Keep the root `.gitattributes`, and add `*.patch text eol=lf`. Add `archive` and `.claude` to `.dockerignore`, so they stay out of the build context |
 | 0.4 | Overlay v0.2.1 | Unzip `RuntimeLens-v0.2.1-fixes.zip` elsewhere, then copy the **contents** of its `RuntimeLens-v0.2.1-fixes/` folder over the root. Unzipped in place, it creates a subfolder and changes nothing. Move `FIXES.md` to `docs/FIXES-v0.2.1.md` |
 | 0.5 | **Set the executable bit** | See below. Windows has `core.fileMode=false`, so Git would store the scripts as 0644 and `make demo` in CI would fail with "Permission denied" |
 | 0.6 | Fix the version | `0.2.1` in `pyproject.toml`, `runtimelens/__init__.py` and the `FastAPI(...)` call. All three still say 0.2.0 |
@@ -293,18 +293,11 @@ git ls-files -s '*.sh'        # every line must start with 100755
 
 ## Phase 1: v0.2.2 hardening
 
+**Status: done on 25 December 2026** on branch `fix/v0.2.2-hardening`, in one commit per group. The prepared patch was reviewed first, and three gaps in it were closed: the kill switch between permit and upload, the exception table and signature in the fingerprint, and error messages that can quote captured values.
+
 **Goal.** Close every P0 and P1 code defect before CI turns green around them.
 
-The patch and its tests are ready: 14 files, 98 lines added, 20 removed.
-
-```bash
-git switch -c fix/v0.2.2-hardening
-git apply --check plan-assets/v0.2.2-hardening.patch && git apply plan-assets/v0.2.2-hardening.patch
-cp plan-assets/test_regressions_v022.py tests/
-python -m pytest && python -m diagnosis.evals
-```
-
-**Do not merge it unread.** You must be able to defend each change, so commit it in the groups below and watch each test fail before you apply its group.
+**Do not merge it unread.** You must be able to defend each change, so read it commit by commit. To see the tests fail first, copy `tests/test_regressions_v022.py` onto v0.2.1. The output of that run is in `benchmarks/results/regressions-on-v0.2.1.txt`.
 
 ### 1.1 Capture (D-01, D-02, D-08), `capture.py`
 
@@ -316,7 +309,7 @@ python -m pytest && python -m diagnosis.evals
 
 ### 1.2 Kill switch (D-04), `agent.py`
 
-`_commit` checks the kill file before each attempt and destroys the copy if it exists. A request already on the wire cannot be recalled. Say that in the runbook.
+`_commit` checks the kill file before each attempt, and again between the permit and the upload, and destroys the copy if it exists. A request already on the wire cannot be recalled. Say that in the runbook.
 
 ### 1.3 Fingerprint (D-05), `policy.py`
 
@@ -332,7 +325,7 @@ def _constant(value) -> str:
     return f"{type(value).__name__}:{value!r}"
 ```
 
-Constants keep their order, and line numbers relative to `def` are included. Moving a comment inside the function now changes the fingerprint. That is right, because a line probe addresses code by line offset.
+Constants keep their order. Line numbers relative to `def`, the exception table and the signature are included. Default argument values are not, because they live on the function and not in its code. Moving a comment inside the function now changes the fingerprint. That is right, because a line probe addresses code by line offset.
 
 **Rollout.** Every fingerprint changes. Pending and active probes stop matching upgraded workers, and must be proposed again. During a mixed rollout, `rl.py targets` shows two groups for one release.
 
@@ -344,7 +337,7 @@ Constants keep their order, and line numbers relative to `def` are included. Mov
 
 ### 1.5 Control plane (D-03, D-14), `app.py`, `slo.py`
 
-- Count unhandled exceptions as 500 and log the traceback.
+- Count unhandled exceptions as 500. Log the type and stack, not the message.
 - Map PostgreSQL data errors to 422. The agent stops retrying on any 4xx.
 - Ask Prometheus once per service and window in each pass, and stop at the first reading that settles the answer. The cost falls from 4 s per probe to 2 s per service when Prometheus hangs.
 
@@ -358,10 +351,10 @@ Constants keep their order, and line numbers relative to `def` are included. Mov
 
 **Accept when**
 
-- [ ] 101 passed and 2 skipped on 3.14. On 3.12 and 3.13, 100 passed and 3 skipped.
-- [ ] `tests/test_regressions_v022.py` gives 20 failures on the commit before the patch.
-- [ ] `make up && make demo` passes.
-- [ ] `SECURITY.md` and `RUNBOOKS.md` describe the kill switch and the new `withheld` reasons. The version is 0.2.2.
+- [x] 107 passed and 2 skipped on 3.14. On 3.12 and 3.13, 106 passed and 3 skipped. That is 6 more cases than first planned, for the three gaps above.
+- [x] `tests/test_regressions_v022.py` gives 25 failures on v0.2.1 with CPython 3.14.
+- [x] `make up && make demo` passes. So does the same demo on kind.
+- [x] `SECURITY.md` and `RUNBOOKS.md` describe the kill switch and the new `withheld` reasons. The version is 0.2.2.
 
 ---
 
@@ -670,7 +663,7 @@ Rev 2 has **not** been edited. These lines are out of date or contradicted by a 
 | 13.1, 14 | Kill switch | It stops disclosure too. A request already sent cannot be recalled | Phase 1 |
 | 17.2 | No Kubernetes API access | One narrow exception, if option A is chosen | Phase 6 |
 | 18 | psycopg 3.3.10 current; 3.14.11 not run | 3.3.11 available; 3.14.11 ran | Phase 2 |
-| 19 | 66 tests | 101 passed and 2 skipped on 3.14 | Phase 1 |
+| 19 | 66 tests | 107 passed and 2 skipped on 3.14 | Phase 1 |
 | 21.4, question 33 | Three bugs | Add the ones you reproduce | Phase 9 |
 
 ---
@@ -706,7 +699,7 @@ Rev 2 has **not** been edited. These lines are out of date or contradicted by a 
 | D-01 timing | One call per size, single run. Treat it as an order of magnitude, not a benchmark |
 | Clean-up | All audit containers, volumes and built images were removed. The two pulled base images remain |
 
-To repeat the defect check on v0.2.1, copy `plan-assets/test_regressions_v022.py` into `tests/` and run it with the two DSNs set. Expect 20 failures and 2 passes.
+To repeat the defect check, copy `tests/test_regressions_v022.py` onto v0.2.1 and run it with the two DSNs set. On CPython 3.14, expect 25 failures and 3 passes.
 
 ## Appendix B: Rev 2 coverage
 

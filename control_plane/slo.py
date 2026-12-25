@@ -4,6 +4,8 @@ Revoking whenever the error budget burns would disable debugging exactly when it
 guard compares against the error ratio recorded at approval and acts only on a clear regression, and
 only when a short and a long window agree.
 """
+import copy
+import functools
 import json
 import os
 import urllib.parse
@@ -33,6 +35,12 @@ class SloGuard:
         except (OSError, ValueError, KeyError, IndexError):
             return None
 
+    def for_one_pass(self) -> "SloGuard":
+        """A copy that remembers its readings, so a slow Prometheus costs 2 s per service, not per probe."""
+        guard = copy.copy(self)
+        guard.error_ratio = functools.cache(self.error_ratio)
+        return guard
+
     def baseline(self, service: str) -> float | None:
         return self.error_ratio(service, self.long)
 
@@ -40,5 +48,8 @@ class SloGuard:
         if baseline is None:
             return False
         limit = max(baseline * self.factor, baseline + self.floor)
-        readings = [self.error_ratio(service, w) for w in (self.short, self.long)]
-        return all(r is not None and r > limit for r in readings)
+        for window in (self.short, self.long):         # stop at the first answer that settles it
+            reading = self.error_ratio(service, window)
+            if reading is None or reading <= limit:
+                return False
+        return True

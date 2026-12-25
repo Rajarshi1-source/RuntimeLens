@@ -47,6 +47,7 @@ class Engine:
         self.by_subject: dict[str, tuple] = {}
         self.closed: dict[str, str] = {}               # probe_id -> why it ended; never re-armed
         self.counts = Counter()
+        self._described: dict[str, tuple] = {}         # target -> (code, description), recomputed on reload
 
     # -- lifecycle -------------------------------------------------------------------------------
     def start(self) -> bool:
@@ -76,10 +77,15 @@ class Engine:
         for name, target in self.policy.targets.items():
             try:
                 code = resolve_code(name)
-                out.append({"target": name, "fingerprint": fingerprint(code),
+                known = self._described.get(name)
+                if known and known[0] is code:
+                    out.append(known[1])
+                    continue
+                self._described[name] = code, (row := {"target": name, "fingerprint": fingerprint(code),
                             "raise_offsets": sorted(n - code.co_firstlineno for n in _raise_lines(code)),
                             "fields": {f: {"exposure": r.get("exposure", 1), "action": r.get("action", "raw")}
                                        for f, r in target["fields"].items()}})
+                out.append(row)
             except (KeyError, AttributeError) as error:
                 out.append({"target": name, "error": type(error).__name__})
         return out

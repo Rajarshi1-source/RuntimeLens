@@ -50,6 +50,7 @@ Only the order and rough ratios matter. The planner minimises the sum, so two fi
 ## Review checklist
 
 - [ ] No test restates the symptom.
+- [ ] No test is always true, such as `a == a` or `a > b or a <= b`. The planner rejects only tests that use no field.
 - [ ] Each cause has a snapshot where only it is true, and that snapshot is a unit test.
 - [ ] A snapshot with an unlisted cause returns `none_fit`.
 - [ ] Removing any one field returns `insufficient`, not a wrong answer.

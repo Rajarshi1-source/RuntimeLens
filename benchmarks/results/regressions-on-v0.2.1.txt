@@ -1,0 +1,593 @@
+tests/test_regressions_v022.py run against the v0.2.1 source, CPython 3.14.11, 25 December 2026.
+These failures are the point: they show what v0.2.2 fixes. One test's error text was reworded later.
+
+Python 3.14.11
+FFFFFFFF.FFFFFFFFFFFF.FFFF.F                                             [100%]
+=================================== FAILURES ===================================
+_______________ test_d01_huge_string_does_not_stall_the_request ________________
+
+    def test_d01_huge_string_does_not_stall_the_request():
+        text = "a" * 5_000_000
+        started = time.perf_counter()
+        assert "withheld" in minimise(text, "raw", b"k")
+        took = time.perf_counter() - started
+        print(f"raw scan of 5 MB took {took * 1000:.0f} ms")
+>       assert took < 0.005
+E       assert 3.611010514 < 0.005
+
+tests/test_regressions_v022.py:31: AssertionError
+----------------------------- Captured stdout call -----------------------------
+raw scan of 5 MB took 3611 ms
+__________________________ test_d01b_huge_string_hash __________________________
+
+    def test_d01b_huge_string_hash():
+        text = "a" * 50_000_000
+        started = time.perf_counter()
+        minimise(text, "hash", b"k")
+        took = time.perf_counter() - started
+        print(f"hash of 50 MB took {took * 1000:.0f} ms")
+>       assert took < 0.005
+E       assert 0.12847015899998837 < 0.005
+
+tests/test_regressions_v022.py:40: AssertionError
+----------------------------- Captured stdout call -----------------------------
+hash of 50 MB took 128 ms
+______________ test_d02_awkward_scalar_is_stored_or_withheld[inf] ______________
+
+lab = <conftest.Lab object at 0x7d68da84f230>
+spawn = <function spawn.<locals>.start at 0x7d68da6087d0>, value = inf
+
+    @pytest.mark.parametrize("value", [float("inf"), "nul\x00byte", "\ud800"], ids=["inf", "nul", "surrogate"])
+    @needs_db
+    def test_d02_awkward_scalar_is_stored_or_withheld(lab, spawn, value):
+        """The slot must not be burned by a value PostgreSQL jsonb rejects."""
+        from control_plane.store import Store
+        from runtimelens.spec import spec_hash
+        from runtimelens.agent import Agent
+        cp = spawn("control_plane.app:app", RL_DSN=APP_DSN, RL_PRINCIPALS=lab.principals_path)
+        store = Store(APP_DSN)
+        store.open()
+        try:
+            spec = lab.spec(fields=["discount"])
+            store.create(lab.tenant, spec, spec_hash(spec))
+            store.approve(lab.tenant, spec["probe_id"], lab.sign(spec), None)
+            agent = Agent(lab.policy, cp.url, lab.tokens["workload"])
+            payload = snapshot({"discount": value}, ["discount"], {"discount": {}}, b"k")
+            statuses = []
+            real = agent._call
+            agent._call = lambda p, b: statuses.append((p, (r := real(p, b))[0])) or r
+            agent._commit({"event_id": str(uuid.uuid4()), "probe_id": spec["probe_id"], "trace_id": "a" * 32,
+                           "captured_at": time.time(), "values": payload})
+            metrics = httpx.get(cp.url + "/metrics", trust_env=False).text
+            print("statuses", statuses, "| 5xx in metrics:", re.findall(r'rl_api_requests_total\{code="5.*', metrics))
+            print("allocated", store.probe(lab.tenant, spec["probe_id"])["allocated"])
+>           assert len(store.evidence(lab.tenant, spec["probe_id"], "t")) == 1
+E           AssertionError: assert 0 == 1
+E            +  where 0 = len([])
+E            +    where [] = evidence('t20bb2917', '6cd0dc84-c388-43e5-8b58-7360385596d1', 't')
+E            +      where evidence = <control_plane.store.Store object at 0x7d68da65e900>.evidence
+E            +      and   't20bb2917' = <conftest.Lab object at 0x7d68da84f230>.tenant
+
+tests/test_regressions_v022.py:67: AssertionError
+----------------------------- Captured stdout call -----------------------------
+statuses [('/v1/agent/permits', 201), ('/v1/agent/evidence', 500), ('/v1/agent/permits', 201), ('/v1/agent/evidence', 500), ('/v1/agent/permits', 201), ('/v1/agent/evidence', 500)] | 5xx in metrics: []
+allocated 1
+______________ test_d02_awkward_scalar_is_stored_or_withheld[nul] ______________
+
+lab = <conftest.Lab object at 0x7d68d70d4a50>
+spawn = <function spawn.<locals>.start at 0x7d68d70f3530>, value = 'nul\x00byte'
+
+    @pytest.mark.parametrize("value", [float("inf"), "nul\x00byte", "\ud800"], ids=["inf", "nul", "surrogate"])
+    @needs_db
+    def test_d02_awkward_scalar_is_stored_or_withheld(lab, spawn, value):
+        """The slot must not be burned by a value PostgreSQL jsonb rejects."""
+        from control_plane.store import Store
+        from runtimelens.spec import spec_hash
+        from runtimelens.agent import Agent
+        cp = spawn("control_plane.app:app", RL_DSN=APP_DSN, RL_PRINCIPALS=lab.principals_path)
+        store = Store(APP_DSN)
+        store.open()
+        try:
+            spec = lab.spec(fields=["discount"])
+            store.create(lab.tenant, spec, spec_hash(spec))
+            store.approve(lab.tenant, spec["probe_id"], lab.sign(spec), None)
+            agent = Agent(lab.policy, cp.url, lab.tokens["workload"])
+            payload = snapshot({"discount": value}, ["discount"], {"discount": {}}, b"k")
+            statuses = []
+            real = agent._call
+            agent._call = lambda p, b: statuses.append((p, (r := real(p, b))[0])) or r
+            agent._commit({"event_id": str(uuid.uuid4()), "probe_id": spec["probe_id"], "trace_id": "a" * 32,
+                           "captured_at": time.time(), "values": payload})
+            metrics = httpx.get(cp.url + "/metrics", trust_env=False).text
+            print("statuses", statuses, "| 5xx in metrics:", re.findall(r'rl_api_requests_total\{code="5.*', metrics))
+            print("allocated", store.probe(lab.tenant, spec["probe_id"])["allocated"])
+>           assert len(store.evidence(lab.tenant, spec["probe_id"], "t")) == 1
+E           AssertionError: assert 0 == 1
+E            +  where 0 = len([])
+E            +    where [] = evidence('t3ac9649b', '8cbfd7c5-7a12-46db-b844-d4206c44e47c', 't')
+E            +      where evidence = <control_plane.store.Store object at 0x7d68d70d4b90>.evidence
+E            +      and   't3ac9649b' = <conftest.Lab object at 0x7d68d70d4a50>.tenant
+
+tests/test_regressions_v022.py:67: AssertionError
+----------------------------- Captured stdout call -----------------------------
+statuses [('/v1/agent/permits', 201), ('/v1/agent/evidence', 500), ('/v1/agent/permits', 201), ('/v1/agent/evidence', 500), ('/v1/agent/permits', 201), ('/v1/agent/evidence', 500)] | 5xx in metrics: []
+allocated 1
+___________ test_d02_awkward_scalar_is_stored_or_withheld[surrogate] ___________
+
+lab = <conftest.Lab object at 0x7d68da67d450>
+spawn = <function spawn.<locals>.start at 0x7d68d70f3ab0>, value = '\ud800'
+
+    @pytest.mark.parametrize("value", [float("inf"), "nul\x00byte", "\ud800"], ids=["inf", "nul", "surrogate"])
+    @needs_db
+    def test_d02_awkward_scalar_is_stored_or_withheld(lab, spawn, value):
+        """The slot must not be burned by a value PostgreSQL jsonb rejects."""
+        from control_plane.store import Store
+        from runtimelens.spec import spec_hash
+        from runtimelens.agent import Agent
+        cp = spawn("control_plane.app:app", RL_DSN=APP_DSN, RL_PRINCIPALS=lab.principals_path)
+        store = Store(APP_DSN)
+        store.open()
+        try:
+            spec = lab.spec(fields=["discount"])
+            store.create(lab.tenant, spec, spec_hash(spec))
+            store.approve(lab.tenant, spec["probe_id"], lab.sign(spec), None)
+            agent = Agent(lab.policy, cp.url, lab.tokens["workload"])
+            payload = snapshot({"discount": value}, ["discount"], {"discount": {}}, b"k")
+            statuses = []
+            real = agent._call
+            agent._call = lambda p, b: statuses.append((p, (r := real(p, b))[0])) or r
+            agent._commit({"event_id": str(uuid.uuid4()), "probe_id": spec["probe_id"], "trace_id": "a" * 32,
+                           "captured_at": time.time(), "values": payload})
+            metrics = httpx.get(cp.url + "/metrics", trust_env=False).text
+            print("statuses", statuses, "| 5xx in metrics:", re.findall(r'rl_api_requests_total\{code="5.*', metrics))
+            print("allocated", store.probe(lab.tenant, spec["probe_id"])["allocated"])
+>           assert len(store.evidence(lab.tenant, spec["probe_id"], "t")) == 1
+E           AssertionError: assert 0 == 1
+E            +  where 0 = len([])
+E            +    where [] = evidence('tdb3962f6', '96cd423d-2bcb-4d9f-8747-0dd23a0b3bae', 't')
+E            +      where evidence = <control_plane.store.Store object at 0x7d68db59b750>.evidence
+E            +      and   'tdb3962f6' = <conftest.Lab object at 0x7d68da67d450>.tenant
+
+tests/test_regressions_v022.py:67: AssertionError
+----------------------------- Captured stdout call -----------------------------
+statuses [('/v1/agent/permits', 201), ('/v1/agent/evidence', 500), ('/v1/agent/permits', 201), ('/v1/agent/evidence', 500), ('/v1/agent/permits', 201), ('/v1/agent/evidence', 500)] | 5xx in metrics: []
+allocated 1
+________________ test_d03_unhandled_500_counts_against_the_slo _________________
+
+lab = <conftest.Lab object at 0x7d68d71602b0>
+spawn = <function spawn.<locals>.start at 0x7d68d70f3a00>
+
+    @needs_db
+    def test_d03_unhandled_500_counts_against_the_slo(lab, spawn):
+        from control_plane.store import Store
+        from runtimelens.spec import spec_hash
+        cp = spawn("control_plane.app:app", RL_DSN=APP_DSN, RL_PRINCIPALS=lab.principals_path)
+        store = Store(APP_DSN)
+        store.open()
+        try:
+            spec = lab.spec(fields=["discount"])
+            store.create(lab.tenant, spec, spec_hash(spec))
+            store.approve(lab.tenant, spec["probe_id"], lab.sign(spec), None)
+            e, b = str(uuid.uuid4()), str(uuid.uuid4())
+            slot = store.grant(lab.tenant, spec["probe_id"], e, b)
+            reply = httpx.post(cp.url + "/v1/agent/evidence", trust_env=False, headers=lab.headers("workload"), json={
+                "probe_id": spec["probe_id"], "event_id": e, "boot_id": b, "slot": slot, "trace_id": "a" * 32,
+                "captured_at": time.time(), "values": {"discount": "x\x00"}})
+            metrics = httpx.get(cp.url + "/metrics", trust_env=False).text
+            print("status", reply.status_code)
+>           assert reply.status_code != 500 or 'code="500"' in metrics
+E           assert (500 != 500 or 'code="500"' in '# HELP rl_api_requests_total Control plane requests\n# TYPE rl_api_requests_total counter\nrl_api_requests_total{code...slot requests\n# TYPE rl_permits_total counter\n# HELP rl_fleet Fleet state from live workers\n# TYPE rl_fleet gauge\n')
+E            +  where 500 = <Response [500 Internal Server Error]>.status_code
+
+tests/test_regressions_v022.py:90: AssertionError
+----------------------------- Captured stdout call -----------------------------
+status 500
+____________________ test_d04_kill_switch_stops_disclosure _____________________
+
+lab = <conftest.Lab object at 0x7d68d71616e0>
+tmp_path = PosixPath('/tmp/pytest-of-root/pytest-0/test_d04_kill_switch_stops_dis0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7d68d7161940>
+
+    def test_d04_kill_switch_stops_disclosure(lab, tmp_path, monkeypatch):
+        from runtimelens.agent import Agent
+        kill = tmp_path / "kill"
+        monkeypatch.setenv("RL_KILL_FILE", str(kill))
+        sent = []
+        agent = Agent(lab.policy, "http://unused", "x", interval_s=0.05)
+
+        def call(path, body):
+            sent.append(path)
+            return (200, {"probes": []}) if path.endswith("sync") else (201, {"slot": 1})
+        agent._call = call
+        kill.touch()                                       # operator has pulled the switch
+        agent.escrow.put({"event_id": "e", "probe_id": "p", "values": {"discount": 1}})   # captured just before
+        agent.start()
+        time.sleep(0.6)
+        agent.stop()
+        print("calls while killed:", sent)
+>       assert "/v1/agent/evidence" not in sent
+E       AssertionError: assert '/v1/agent/evidence' not in ['/v1/agent/permits', '/v1/agent/evidence']
+
+tests/test_regressions_v022.py:112: AssertionError
+----------------------------- Captured stdout call -----------------------------
+calls while killed: ['/v1/agent/permits', '/v1/agent/evidence']
+____________________ test_d05_fingerprint_sees_nested_code _____________________
+
+    def test_d05_fingerprint_sees_nested_code():
+        a = compiled("def f(x):\n    return list(map(lambda i: i + 1, x))\n")
+        b = compiled("def f(x):\n    return list(map(lambda i: i * 9, x))\n")
+>       assert fingerprint(a) != fingerprint(b)
+E       assert '61273019c03d8b4473bcb33e9d7ab468fde6ac36a40deb9b8719c6be57573ea3' != '61273019c03d8b4473bcb33e9d7ab468fde6ac36a40deb9b8719c6be57573ea3'
+E        +  where '61273019c03d8b4473bcb33e9d7ab468fde6ac36a40deb9b8719c6be57573ea3' = fingerprint(<code object f at 0x7d68d70fe130, file "<string>", line 1>)
+E        +  and   '61273019c03d8b4473bcb33e9d7ab468fde6ac36a40deb9b8719c6be57573ea3' = fingerprint(<code object f at 0x7d68d70fe430, file "<string>", line 1>)
+
+tests/test_regressions_v022.py:125: AssertionError
+____________________ test_d05c_fingerprint_sees_moved_lines ____________________
+
+    def test_d05c_fingerprint_sees_moved_lines():
+        a = compiled("def f(x):\n    y = x\n    return y\n")
+        b = compiled("def f(x):\n    # comment\n    y = x\n    return y\n")
+>       assert fingerprint(a) != fingerprint(b)            # line_offset now points elsewhere
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       assert '6ee841eaa2f1efece763b6dc77dd2d7ce020f2eb11f4baf308e3b397636f125f' != '6ee841eaa2f1efece763b6dc77dd2d7ce020f2eb11f4baf308e3b397636f125f'
+E        +  where '6ee841eaa2f1efece763b6dc77dd2d7ce020f2eb11f4baf308e3b397636f125f' = fingerprint(<code object f at 0x7d68d70ba950, file "<string>", line 1>)
+E        +  and   '6ee841eaa2f1efece763b6dc77dd2d7ce020f2eb11f4baf308e3b397636f125f' = fingerprint(<code object f at 0x7d68d70bb670, file "<string>", line 1>)
+
+tests/test_regressions_v022.py:137: AssertionError
+________________ test_d06_condition_without_fields_is_rejected _________________
+
+    def test_d06_condition_without_fields_is_rejected():
+        pack = [{"id": "always", "claim": "", "tests": ["1 == 1"]}, {"id": "stale", "claim": "", "tests": ["a != b"]}]
+        try:
+            verdict = judge(pack, [{"event_id": "e", "payload": {"a": 1, "b": 1}}])
+        except BadHypothesis:
+            return
+        print(verdict["status"], verdict["supported"])
+>       assert verdict["supported"] != "always"
+E       AssertionError: assert 'always' != 'always'
+
+tests/test_regressions_v022.py:147: AssertionError
+----------------------------- Captured stdout call -----------------------------
+supported always
+________________________ test_d06b_bare_name_in_boolean ________________________
+
+    def test_d06b_bare_name_in_boolean():
+        pack = [{"id": "h", "claim": "", "tests": ["flag and a != b"]}]
+        try:
+            verdict = judge(pack, [{"event_id": "e", "payload": {"flag": 0, "a": 1, "b": 2}}])
+        except BadHypothesis:
+            return
+        print(verdict["status"])
+>       assert verdict["status"] != "supported"
+E       AssertionError: assert 'supported' != 'supported'
+
+tests/test_regressions_v022.py:157: AssertionError
+----------------------------- Captured stdout call -----------------------------
+supported
+_____________ test_d07_export_test_never_emits_code_from_evidence ______________
+
+tmp_path = PosixPath('/tmp/pytest-of-root/pytest-0/test_d07_export_test_never_emi0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7d68d71629e0>
+capsys = <_pytest.capture.CaptureFixture object at 0x7d68da84eba0>
+
+    def test_d07_export_test_never_emits_code_from_evidence(tmp_path, monkeypatch, capsys):
+        marker = tmp_path / "owned"
+        evil = f"1, **(open({str(marker)!r}, 'w').close() or {{}})"
+        out = export({**BASE, "cached_rev": evil}, tmp_path, monkeypatch, capsys)
+        (tmp_path / "test_gen.py").write_text(out)
+        subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", str(tmp_path / "test_gen.py")], capture_output=True,
+                       env={**os.environ, "PYTHONPATH": os.getcwd()})
+>       assert not marker.exists(), "captured text ran as code on the reviewer's machine"
+E       AssertionError: captured text ran as code on the reviewer's machine
+E       assert not True
+E        +  where True = exists()
+E        +    where exists = PosixPath('/tmp/pytest-of-root/pytest-0/test_d07_export_test_never_emi0/owned').exists
+
+tests/test_regressions_v022.py:177: AssertionError
+____________________ test_d07b_export_test_handles_decimal _____________________
+
+tmp_path = PosixPath('/tmp/pytest-of-root/pytest-0/test_d07b_export_test_handles_0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7d68d70c6b10>
+capsys = <_pytest.capture.CaptureFixture object at 0x7d68d70d7890>
+
+    def test_d07b_export_test_handles_decimal(tmp_path, monkeypatch, capsys):
+        out = export({**BASE, "order.total": {"decimal": "500.00"}, "discount": {"decimal": "750.00"}}, tmp_path, monkeypatch, capsys)
+        (tmp_path / "test_gen.py").write_text(out)
+        done = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", str(tmp_path / "test_gen.py")], capture_output=True, text=True,
+                              env={**os.environ, "PYTHONPATH": os.getcwd()})
+        print(done.stdout[-600:])
+>       assert "Invalid order price" in done.stdout and "TypeError" not in done.stdout
+E       AssertionError: assert ('Invalid order price' in 'F                                                                        [100%]\n=================================== ...t/pytest-0/test_d07b_export_test_handles_0/test_gen.py::test_checkout_does_not_reject_valid_order\n1 failed in 0.45s\n')
+E        +  where 'F                                                                        [100%]\n=================================== ...t/pytest-0/test_d07b_export_test_handles_0/test_gen.py::test_checkout_does_not_reject_valid_order\n1 failed in 0.45s\n' = CompletedProcess(args=['/usr/local/bin/python', '-m', 'pytest', '-q', '-p', 'no:cacheprovider', '/tmp/pytest-of-root/p...est_d07b_export_test_handles_0/test_gen.py::test_checkout_does_not_reject_valid_order\n1 failed in 0.45s\n', stderr='').stdout
+
+tests/test_regressions_v022.py:186: AssertionError
+----------------------------- Captured stdout call -----------------------------
+        rate = RATE[('INR', 'INR')]
+>       cache = {"captured": {"rev": 1, "amount": {'decimal': '750.00'} // rate, "currency": 'INR'}}
+                                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: unsupported operand type(s) for //: 'dict' and 'int'
+
+/tmp/pytest-of-root/pytest-0/test_d07b_export_test_handles_0/test_gen.py:7: TypeError
+=========================== short test summary info ============================
+FAILED ../tmp/pytest-of-root/pytest-0/test_d07b_export_test_handles_0/test_gen.py::test_checkout_does_not_reject_valid_order
+1 failed in 0.45s
+
+_____________ test_d08_one_unreadable_field_does_not_lose_the_rest _____________
+
+    def test_d08_one_unreadable_field_does_not_lose_the_rest():
+>       out = snapshot({"ok": 1, "cls": Slotted}, ["ok", "cls.total"], {"ok": {}, "cls.total": {}}, b"k")
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_regressions_v022.py:194:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+runtimelens/capture.py:99: in snapshot
+    out[path] = minimise(read(frame_locals, path), rules[path].get("action", "raw"), key)
+                         ^^^^^^^^^^^^^^^^^^^^^^^^
+runtimelens/capture.py:58: in read
+    value = _step(value, name)
+            ^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+owner = <class 'test_regressions_v022.Slotted'>, name = 'total'
+
+    def _step(owner, name: str):
+        """One hop of a dotted path. Data only: a property or method is refused, never invoked."""
+        if type(owner) is dict:
+            return dict.get(owner, name, _MISSING)
+        try:
+            value = inspect.getattr_static(owner, name)
+        except AttributeError:
+            return _MISSING
+        if type(value) is types.MemberDescriptorType:      # __slots__: a C-level read
+            try:
+>               return value.__get__(owner)
+                       ^^^^^^^^^^^^^^^^^^^^
+E               TypeError: descriptor 'total' for 'Slotted' objects doesn't apply to a 'type' object
+
+runtimelens/capture.py:44: TypeError
+______________________ test_d09_describe_targets_is_cheap ______________________
+
+lab = <conftest.Lab object at 0x7d68d70c7410>
+
+    def test_d09_describe_targets_is_cheap(lab):
+        from runtimelens.engine import Engine
+        engine = Engine(lab.policy)
+        started = time.perf_counter()
+        for _ in range(200):
+            engine.describe_targets()
+        each = (time.perf_counter() - started) / 200 * 1e6
+        print(f"describe_targets: {each:.0f} us per poll for one 9-line function")
+>       assert each < 20
+E       assert 321.6860850000103 < 20
+
+tests/test_regressions_v022.py:206: AssertionError
+----------------------------- Captured stdout call -----------------------------
+describe_targets: 322 us per poll for one 9-line function
+______________________ test_d10_k8s_checkout_has_the_salt ______________________
+
+    def test_d10_k8s_checkout_has_the_salt():
+        text = open("deploy/k8s/checkout.yaml").read()
+>       assert "RL_SUBJECT_SALT" in text, "log subject_ref is an HMAC with an empty key in Kubernetes"
+E       AssertionError: log subject_ref is an HMAC with an empty key in Kubernetes
+E       assert 'RL_SUBJECT_SALT' in 'apiVersion: v1\nkind: Service\nmetadata: {name: checkout}\nspec:\n  selector: {app: checkout}\n  ports: [{port: 8000}...imits: {memory: 256Mi}}\n      volumes: [{name: config, secret: {secretName: rl-policy}}, {name: tmp, emptyDir: {}}]\n'
+
+tests/test_regressions_v022.py:211: AssertionError
+__________ test_d13_non_ascii_subject_matches_between_cli_and_worker ___________
+
+    def test_d13_non_ascii_subject_matches_between_cli_and_worker():
+        from runtimelens.spec import subject_ref
+        typed = subject_ref("salt", "jos\u00e9")
+        from runtimelens.middleware import LensMiddleware
+        seen = []
+
+        class Table(dict):
+            def __contains__(self, key):
+                seen.append(key)
+                return False
+        engine = types.SimpleNamespace(policy=types.SimpleNamespace(subject_header="x-subject", subject_salt="salt"), probes={1: 1},
+                                       by_subject=Table())
+
+        async def app(*_):
+            pass
+        asyncio.run(LensMiddleware(app, engine)({"type": "http", "headers": [(b"x-subject", "jos\u00e9".encode())]}, None, None))
+>       assert seen == [typed]
+E       AssertionError: assert ['67029170316bfb0496e2bd5e'] == ['05e36d45634cf21ccc29280f']
+E
+E         At index 0 diff: '67029170316bfb0496e2bd5e' != '05e36d45634cf21ccc29280f'
+E         Use -v to get more diff
+
+tests/test_regressions_v022.py:230: AssertionError
+_____________ test_d14_slow_prometheus_does_not_stall_housekeeping _____________
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7d68d70c2360>
+
+    def test_d14_slow_prometheus_does_not_stall_housekeeping(monkeypatch):
+        """tidy() asks Prometheus twice per active probe, in series, each with a 2 s timeout."""
+        from control_plane import app as cp
+        from control_plane.slo import SloGuard
+        import socket
+        hole = socket.socket()
+        hole.bind(("127.0.0.1", 0))
+        hole.listen(50)                                    # accepts, never answers
+        guard = SloGuard(url=f"http://127.0.0.1:{hole.getsockname()[1]}")
+
+        class FakeStore:
+            def tenants(self):
+                return ["t"]
+
+            def housekeep(self, _):
+                return {"active": [{"id": str(i), "service": "s", "baseline": 0.1} for i in range(4)], "audit_head": None}
+
+            def gauges(self, _):
+                return {}
+        started = time.perf_counter()
+        cp.tidy(FakeStore(), guard)
+        took = time.perf_counter() - started
+        print(f"one housekeeping pass with 4 active probes: {took:.1f} s")
+>       assert took < 5
+E       assert 16.026937495 < 5
+
+tests/test_regressions_v022.py:256: AssertionError
+----------------------------- Captured stdout call -----------------------------
+one housekeeping pass with 4 active probes: 16.0 s
+_________________ test_d05d_fingerprint_sees_swapped_constants _________________
+
+    def test_d05d_fingerprint_sees_swapped_constants():
+        a = compiled("def f():\n    low = 1000\n    high = 2000\n    return high - low\n")
+        b = compiled("def f():\n    low = 2000\n    high = 1000\n    return high - low\n")
+>       assert fingerprint(a) != fingerprint(b)
+E       assert '9f92fcf42175bfb0642693b4ec2494c4fe6abba824ac1dea9ceff9082652ef68' != '9f92fcf42175bfb0642693b4ec2494c4fe6abba824ac1dea9ceff9082652ef68'
+E        +  where '9f92fcf42175bfb0642693b4ec2494c4fe6abba824ac1dea9ceff9082652ef68' = fingerprint(<code object f at 0x7d68d7155a70, file "<string>", line 1>)
+E        +  and   '9f92fcf42175bfb0642693b4ec2494c4fe6abba824ac1dea9ceff9082652ef68' = fingerprint(<code object f at 0x7d68d71553e0, file "<string>", line 1>)
+
+tests/test_regressions_v022.py:262: AssertionError
+_______________ test_d05e_fingerprint_sees_a_changed_set_member ________________
+
+    def test_d05e_fingerprint_sees_a_changed_set_member():
+        a = compiled("def f(x):\n    return x in {'a', 'b'}\n")
+        b = compiled("def f(x):\n    return x in {'a', 'c'}\n")
+>       assert fingerprint(a) != fingerprint(b)
+E       assert '0e86d7b7ccef4b51f00ec2af06266666af8e7f404cd29fd7b94376380765ed8c' != '0e86d7b7ccef4b51f00ec2af06266666af8e7f404cd29fd7b94376380765ed8c'
+E        +  where '0e86d7b7ccef4b51f00ec2af06266666af8e7f404cd29fd7b94376380765ed8c' = fingerprint(<code object f at 0x7d68d4f85450, file "<string>", line 1>)
+E        +  and   '0e86d7b7ccef4b51f00ec2af06266666af8e7f404cd29fd7b94376380765ed8c' = fingerprint(<code object f at 0x7d68d4f85610, file "<string>", line 1>)
+
+tests/test_regressions_v022.py:268: AssertionError
+_________________ test_d03b_unhandled_error_log_has_no_values __________________
+
+caplog = <_pytest.logging.LogCaptureFixture object at 0x7d68da65ef90>
+
+    def test_d03b_unhandled_error_log_has_no_values(caplog):
+        """PostgreSQL quotes the failing row in its message, and that row holds captured values."""
+        from control_plane import app as cp
+
+        async def broken(_request):
+            raise ValueError("Failing row contains (captured-value-1234)")
+        request = types.SimpleNamespace(scope={})
+>       reply = asyncio.run(cp.measure(request, broken))
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_regressions_v022.py:285:
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+/usr/local/lib/python3.14/asyncio/runners.py:205: in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.14/asyncio/runners.py:128: in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/local/lib/python3.14/asyncio/base_events.py:726: in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+control_plane/app.py:91: in measure
+    response = await call_next(request)
+               ^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+_request = namespace(scope={})
+
+    async def broken(_request):
+>       raise ValueError("Failing row contains (captured-value-1234)")
+E       ValueError: Failing row contains (captured-value-1234)
+
+tests/test_regressions_v022.py:283: ValueError
+_______________ test_d04b_kill_switch_between_permit_and_upload ________________
+
+lab = <conftest.Lab object at 0x7d68d503a690>
+tmp_path = PosixPath('/tmp/pytest-of-root/pytest-0/test_d04b_kill_switch_between_0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7d68d503a8b0>
+
+    def test_d04b_kill_switch_between_permit_and_upload(lab, tmp_path, monkeypatch):
+        from runtimelens.agent import Agent
+        kill = tmp_path / "kill"
+        monkeypatch.setenv("RL_KILL_FILE", str(kill))
+        sent = []
+        agent = Agent(lab.policy, "http://unused", "x")
+
+        def call(path, _body):
+            sent.append(path)
+            kill.touch()                                   # pulled while the permit call was in flight
+            return 201, {"slot": 1}
+        agent._call = call
+        agent._commit({"event_id": "e", "probe_id": "p", "values": {"discount": 1}})
+>       assert sent == ["/v1/agent/permits"]
+E       AssertionError: assert ['/v1/agent/p...ent/evidence'] == ['/v1/agent/permits']
+E
+E         Left contains one more item: '/v1/agent/evidence'
+E         Use -v to get more diff
+
+tests/test_regressions_v022.py:304: AssertionError
+____________ test_d05g_fingerprint_sees_the_signature[keyword_only] ____________
+
+a = 'def f(a, b): return a', b = 'def f(a, *, b): return a'
+
+    @pytest.mark.parametrize("a, b", [
+        ("def f(a, b): return a", "def f(a, *, b): return a"),
+        ("def f(a, b): return a", "def f(a, b, /): return a"),
+        ("def f(a): return a", "async def f(a): return a"),
+    ], ids=["keyword_only", "positional_only", "async"])
+    def test_d05g_fingerprint_sees_the_signature(a, b):
+>       assert fingerprint(compiled(a)) != fingerprint(compiled(b))
+E       assert '5957580ceff301c48c3cc3e428bf8cd1c8c09717f32f79e4b4b1b067b1d6618e' != '5957580ceff301c48c3cc3e428bf8cd1c8c09717f32f79e4b4b1b067b1d6618e'
+E        +  where '5957580ceff301c48c3cc3e428bf8cd1c8c09717f32f79e4b4b1b067b1d6618e' = fingerprint(<code object f at 0x7d68d4f858b0, file "<string>", line 1>)
+E        +    where <code object f at 0x7d68d4f858b0, file "<string>", line 1> = compiled('def f(a, b): return a')
+E        +  and   '5957580ceff301c48c3cc3e428bf8cd1c8c09717f32f79e4b4b1b067b1d6618e' = fingerprint(<code object f at 0x7d68d4f85b50, file "<string>", line 1>)
+E        +    where <code object f at 0x7d68d4f85b50, file "<string>", line 1> = compiled('def f(a, *, b): return a')
+
+tests/test_regressions_v022.py:314: AssertionError
+__________ test_d05g_fingerprint_sees_the_signature[positional_only] ___________
+
+a = 'def f(a, b): return a', b = 'def f(a, b, /): return a'
+
+    @pytest.mark.parametrize("a, b", [
+        ("def f(a, b): return a", "def f(a, *, b): return a"),
+        ("def f(a, b): return a", "def f(a, b, /): return a"),
+        ("def f(a): return a", "async def f(a): return a"),
+    ], ids=["keyword_only", "positional_only", "async"])
+    def test_d05g_fingerprint_sees_the_signature(a, b):
+>       assert fingerprint(compiled(a)) != fingerprint(compiled(b))
+E       assert '5957580ceff301c48c3cc3e428bf8cd1c8c09717f32f79e4b4b1b067b1d6618e' != '5957580ceff301c48c3cc3e428bf8cd1c8c09717f32f79e4b4b1b067b1d6618e'
+E        +  where '5957580ceff301c48c3cc3e428bf8cd1c8c09717f32f79e4b4b1b067b1d6618e' = fingerprint(<code object f at 0x7d68d4f85530, file "<string>", line 1>)
+E        +    where <code object f at 0x7d68d4f85530, file "<string>", line 1> = compiled('def f(a, b): return a')
+E        +  and   '5957580ceff301c48c3cc3e428bf8cd1c8c09717f32f79e4b4b1b067b1d6618e' = fingerprint(<code object f at 0x7d68d4f85c30, file "<string>", line 1>)
+E        +    where <code object f at 0x7d68d4f85c30, file "<string>", line 1> = compiled('def f(a, b, /): return a')
+
+tests/test_regressions_v022.py:314: AssertionError
+________________ test_d05h_fingerprint_sees_the_exception_table ________________
+
+    def test_d05h_fingerprint_sees_the_exception_table():
+        a = compiled("def f(x):\n    try:\n        return x\n    except ValueError:\n        return 0\n")
+        assert a.co_exceptiontable
+        b = a.replace(co_exceptiontable=b"")               # same bytecode, but the error is no longer caught
+>       assert fingerprint(a) != fingerprint(b)
+E       assert '0c1d6df45747ad0a7cdbb3c7270da8af8f18450b8f70f4c27cc25af42e4b2e18' != '0c1d6df45747ad0a7cdbb3c7270da8af8f18450b8f70f4c27cc25af42e4b2e18'
+E        +  where '0c1d6df45747ad0a7cdbb3c7270da8af8f18450b8f70f4c27cc25af42e4b2e18' = fingerprint(<code object f at 0x7d68da5e2830, file "<string>", line 1>)
+E        +  and   '0c1d6df45747ad0a7cdbb3c7270da8af8f18450b8f70f4c27cc25af42e4b2e18' = fingerprint(<code object f at 0x7d68da5e2030, file "<string>", line 1>)
+
+tests/test_regressions_v022.py:321: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_regressions_v022.py::test_d01_huge_string_does_not_stall_the_request
+FAILED tests/test_regressions_v022.py::test_d01b_huge_string_hash - assert 0....
+FAILED tests/test_regressions_v022.py::test_d02_awkward_scalar_is_stored_or_withheld[inf]
+FAILED tests/test_regressions_v022.py::test_d02_awkward_scalar_is_stored_or_withheld[nul]
+FAILED tests/test_regressions_v022.py::test_d02_awkward_scalar_is_stored_or_withheld[surrogate]
+FAILED tests/test_regressions_v022.py::test_d03_unhandled_500_counts_against_the_slo
+FAILED tests/test_regressions_v022.py::test_d04_kill_switch_stops_disclosure
+FAILED tests/test_regressions_v022.py::test_d05_fingerprint_sees_nested_code
+FAILED tests/test_regressions_v022.py::test_d05c_fingerprint_sees_moved_lines
+FAILED tests/test_regressions_v022.py::test_d06_condition_without_fields_is_rejected
+FAILED tests/test_regressions_v022.py::test_d06b_bare_name_in_boolean - Asser...
+FAILED tests/test_regressions_v022.py::test_d07_export_test_never_emits_code_from_evidence
+FAILED tests/test_regressions_v022.py::test_d07b_export_test_handles_decimal
+FAILED tests/test_regressions_v022.py::test_d08_one_unreadable_field_does_not_lose_the_rest
+FAILED tests/test_regressions_v022.py::test_d09_describe_targets_is_cheap - a...
+FAILED tests/test_regressions_v022.py::test_d10_k8s_checkout_has_the_salt - A...
+FAILED tests/test_regressions_v022.py::test_d13_non_ascii_subject_matches_between_cli_and_worker
+FAILED tests/test_regressions_v022.py::test_d14_slow_prometheus_does_not_stall_housekeeping
+FAILED tests/test_regressions_v022.py::test_d05d_fingerprint_sees_swapped_constants
+FAILED tests/test_regressions_v022.py::test_d05e_fingerprint_sees_a_changed_set_member
+FAILED tests/test_regressions_v022.py::test_d03b_unhandled_error_log_has_no_values
+FAILED tests/test_regressions_v022.py::test_d04b_kill_switch_between_permit_and_upload
+FAILED tests/test_regressions_v022.py::test_d05g_fingerprint_sees_the_signature[keyword_only]
+FAILED tests/test_regressions_v022.py::test_d05g_fingerprint_sees_the_signature[positional_only]
+FAILED tests/test_regressions_v022.py::test_d05h_fingerprint_sees_the_exception_table
+25 failed, 3 passed in 36.20s
+pytest exit 1

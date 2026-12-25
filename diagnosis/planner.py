@@ -47,8 +47,13 @@ def fields_of(node) -> frozenset:
     if isinstance(node, ast.BinOp) and type(node.op) in MATH:
         return fields_of(node.left) | fields_of(node.right)
     if isinstance(node, ast.Compare) and len(node.ops) == 1 and type(node.ops[0]) in OPS:
-        return fields_of(node.left) | fields_of(node.comparators[0])
+        used = fields_of(node.left) | fields_of(node.comparators[0])
+        if not used:
+            raise BadHypothesis("a comparison must use at least one field")      # 1 == 1 fits everything
+        return used
     if isinstance(node, ast.BoolOp):
+        if not all(isinstance(v, (ast.Compare, ast.BoolOp)) for v in node.values):
+            raise BadHypothesis("and/or join comparisons: write flag == True, not a bare name")
         return frozenset().union(*map(fields_of, node.values))
     raise BadHypothesis("only field names, constants, + - *, comparisons, and/or are allowed")
 

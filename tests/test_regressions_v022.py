@@ -1,6 +1,6 @@
-"""Defects found in v0.2.1 on 25 December 2026. Every test here except two guards fails on v0.2.1.
+"""Defects found in v0.2.1 on 25 December 2026. On CPython 3.14, 25 of these 28 cases fail on v0.2.1.
 
-The guards are the integer-set and hash-seed fingerprint tests: they pass before and after."""
+The other three are fingerprint guards that pass before and after: integer sets, hash seeds, async."""
 import asyncio
 import os
 import re
@@ -273,3 +273,51 @@ def test_d05f_fingerprint_is_stable_across_hash_seeds():
     seen = {subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True,
                            env={**os.environ, "PYTHONHASHSEED": s, "PYTHONPATH": os.getcwd()}).stdout for s in ("1", "2", "3")}
     assert len(seen) == 1
+
+
+def test_d03b_unhandled_error_log_has_no_values(caplog):
+    """PostgreSQL quotes the failing row in its message, and that row holds captured values."""
+    from control_plane import app as cp
+
+    message = "Failing row contains (captured-value-1234)"
+
+    async def broken(_request):
+        raise ValueError(message)
+    request = types.SimpleNamespace(scope={})
+    reply = asyncio.run(cp.measure(request, broken))
+    assert reply.status_code == 500
+    assert "ValueError" in caplog.text and "in broken" in caplog.text      # still enough to find the bug
+    assert "captured-value-1234" not in caplog.text
+
+
+def test_d04b_kill_switch_between_permit_and_upload(lab, tmp_path, monkeypatch):
+    from runtimelens.agent import Agent
+    kill = tmp_path / "kill"
+    monkeypatch.setenv("RL_KILL_FILE", str(kill))
+    sent = []
+    agent = Agent(lab.policy, "http://unused", "x")
+
+    def call(path, _body):
+        sent.append(path)
+        kill.touch()                                   # pulled while the permit call was in flight
+        return 201, {"slot": 1}
+    agent._call = call
+    agent._commit({"event_id": "e", "probe_id": "p", "values": {"discount": 1}})
+    assert sent == ["/v1/agent/permits"]
+    assert agent.engine.counts["escrow_destroyed"] == 1 and agent.engine.counts["disclosed"] == 0
+
+
+@pytest.mark.parametrize("a, b", [
+    ("def f(a, b): return a", "def f(a, *, b): return a"),
+    ("def f(a, b): return a", "def f(a, b, /): return a"),
+    ("def f(a): return a", "async def f(a): return a"),
+], ids=["keyword_only", "positional_only", "async"])
+def test_d05g_fingerprint_sees_the_signature(a, b):
+    assert fingerprint(compiled(a)) != fingerprint(compiled(b))
+
+
+def test_d05h_fingerprint_sees_the_exception_table():
+    a = compiled("def f(x):\n    try:\n        return x\n    except ValueError:\n        return 0\n")
+    assert a.co_exceptiontable
+    b = a.replace(co_exceptiontable=b"")               # same bytecode, but the error is no longer caught
+    assert fingerprint(a) != fingerprint(b)

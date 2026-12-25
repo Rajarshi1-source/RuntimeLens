@@ -138,9 +138,13 @@ class Agent(threading.Thread):
     def _commit(self, event):
         """Ask for a slot, then disclose. Same event_id on retry, so a lost reply costs nothing."""
         for attempt in range(3):
+            if os.path.exists(self.kill_file):         # break-glass stops disclosure, not only arming
+                break
             try:
                 status, body = self._call("/v1/agent/permits", {
                     "probe_id": event["probe_id"], "event_id": event["event_id"], "boot_id": self.boot_id})
+                if status == 201 and os.path.exists(self.kill_file):
+                    break                              # pulled while the permit call was in flight
                 if status == 201:
                     status, _ = self._call("/v1/agent/evidence", {
                         **event, "boot_id": self.boot_id, "slot": body["slot"]})

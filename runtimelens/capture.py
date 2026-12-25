@@ -10,6 +10,7 @@ import re
 import types
 
 MAX_TEXT = 64
+MAX_HASHED = 4096                                      # bounds the work done on the customer's thread
 _SECRET = re.compile(
     r"eyJ[A-Za-z0-9_-]{8,}\.|AKIA[0-9A-Z]{12,}|-----BEGIN|gh[pousr]_[A-Za-z0-9]{20,}"
     r"|\bsk-[A-Za-z0-9_-]{16,}|[^@\s]{1,64}@[^@\s]{1,255}\.[a-z]{2,}", re.I)
@@ -29,6 +30,14 @@ def _luhn(digits: str) -> bool:
 def looks_secret(text: str) -> bool:
     digits = re.sub(r"[ -]", "", text)
     return bool(_SECRET.search(text)) or (digits.isdigit() and 13 <= len(digits) <= 19 and _luhn(digits))
+
+
+def _encodable(text: str) -> bool:
+    try:
+        text.encode()
+        return True
+    except UnicodeEncodeError:
+        return False
 
 
 def _step(owner, name: str):
@@ -81,12 +90,16 @@ def minimise(value, action: str, key: bytes):
         return {"withheld": "too_large"}
     if action == "length":
         return {"length": len(value)} if kind is str else {"withheld": "no_length"}
+    if kind is str and len(value) > (MAX_HASHED if action == "hash" else MAX_TEXT):
+        return {"withheld": "too_long"}               # before any scan: a 1 MB regex stalls the request
+    if kind is str and ("\x00" in value or not _encodable(value)):
+        return {"withheld": "not_storable"}           # PostgreSQL jsonb rejects NUL and lone surrogates
+    if kind is float and value in (float("inf"), float("-inf")):
+        return {"withheld": "not_finite"}
     if action == "hash":                               # equality without disclosure, per-probe key
         return {"hash": hmac.new(key, f"{kind.__name__}:{value}".encode(), hashlib.sha256).hexdigest()[:16]}
     if kind in (str, int) and looks_secret(str(value)):
         return {"withheld": "secret_pattern"}
-    if kind is str and len(value) > MAX_TEXT:
-        return {"withheld": "too_long"}
     if kind is float and value != value:
         return "NaN"
     return value
@@ -99,4 +112,6 @@ def snapshot(frame_locals, fields, rules: dict, key: bytes) -> dict:
             out[path] = minimise(read(frame_locals, path), rules[path].get("action", "raw"), key)
         except PermissionError:
             out[path] = {"withheld": "computed_attribute"}
+        except Exception:                              # one bad field must not cost the others
+            out[path] = {"withheld": "read_error"}
     return out

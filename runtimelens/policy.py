@@ -57,9 +57,27 @@ def resolve_code(target: str) -> types.CodeType:
     return owner.__code__
 
 
+def _constant(value) -> str:
+    """Stable text for a constant. Nested functions count; set order depends on hash seeds, so sort it."""
+    if isinstance(value, types.CodeType):
+        return "code:" + fingerprint(value)
+    if isinstance(value, frozenset):
+        return "set:" + ",".join(sorted(map(_constant, value)))
+    if isinstance(value, tuple):
+        return "tuple:(" + ",".join(map(_constant, value)) + ")"
+    return f"{type(value).__name__}:{value!r}"
+
+
+def _line_shape(code) -> list[str]:
+    """Line numbers relative to the def line, because a line probe addresses code by offset."""
+    return [str(n - code.co_firstlineno) for *_, n in code.co_lines() if n is not None]
+
+
 def fingerprint(code: types.CodeType) -> str:
-    """Identity of the compiled function. A changed body or a different Python minor never matches."""
-    constants = sorted(repr(c) for c in code.co_consts if not isinstance(c, (types.CodeType, frozenset)))
+    """Identity of the compiled function. A changed body or a different Python minor never matches.
+    Default argument values are not part of the code object, so they are not covered."""
     parts = [f"{sys.version_info[0]}.{sys.version_info[1]}", code.co_qualname, code.co_code.hex(),
-             *constants, *code.co_names, *code.co_varnames, *code.co_freevars]
+             code.co_exceptiontable.hex(), *map(_constant, code.co_consts), *_line_shape(code),
+             repr((code.co_argcount, code.co_posonlyargcount, code.co_kwonlyargcount, code.co_flags,
+                   code.co_names, code.co_varnames, code.co_freevars, code.co_cellvars))]
     return hashlib.sha256("\0".join(parts).encode()).hexdigest()
