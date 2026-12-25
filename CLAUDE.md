@@ -5,11 +5,11 @@ Request-scoped, reviewer-signed runtime snapshots for live CPython services. Tes
 ## Source of truth, in this order
 
 1. `RuntimeLens_Implementation_Plan_REV2.md` for design, scope, decisions and claims. **This is the single source of truth.**
-2. `RuntimeLens-v0.2.1-fixes.zip` over `RuntimeLens-MVP-v0.2.zip` for code. Where v0.2.1 differs from v0.2, v0.2.1 is right.
+2. The source tree in this repository for code. It was imported from v0.2 with the v0.2.1 fixes on top. Do not copy code back out of `archive/`.
 3. The eight skills in `.claude/skills/` for how to do the work.
 4. `RuntimeLens_Detailed_Implementation_Plan.md` for work order, defect list and acceptance checks. It implements Rev 2 and never overrides it.
 
-`RuntimeLens-Implementation-Plan.md`, its PDF and `RuntimeLens-MVP.zip` are Rev 1 and v0.1. They contain known errors. Never take a design, version, number or snippet from them.
+Everything in `archive/rev1/`, and `archive/zips/RuntimeLens-MVP.zip`, is Rev 1 and v0.1. They contain known errors. Never take a design, version, number or snippet from them.
 
 If two sources disagree, say so and follow the higher one. If running code contradicts the plan, show the evidence and propose a plan change. Do not quietly pick one.
 

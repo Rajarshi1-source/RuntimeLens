@@ -10,7 +10,7 @@ A checkout fails for one customer. The log says `Invalid order price` and nothin
 - **It can attach to a process that never installed it.** Python 3.14 and PEP 768, no restart.
 - **It is allowed to say "insufficient".** Verdicts come from deterministic code and cite event ids.
 
-Status: a tested lab, not a production release. [What was tested](docs/EVIDENCE.md) · [Threat model](SECURITY.md) · [Runbooks](docs/RUNBOOKS.md) · [Implementation plan](docs/IMPLEMENTATION_PLAN_REV2.md)
+Status: a tested lab, not a production release. [What was tested](docs/EVIDENCE.md) · [Threat model](SECURITY.md) · [Runbooks](docs/RUNBOOKS.md) · [Implementation plan](RuntimeLens_Implementation_Plan_REV2.md) · [Build order](RuntimeLens_Detailed_Implementation_Plan.md)
 
 ```mermaid
 flowchart LR
