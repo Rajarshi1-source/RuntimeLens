@@ -70,6 +70,29 @@ def test_d02_awkward_scalar_is_stored_or_withheld(lab, spawn, value):
         store.close()
 
 
+@needs_db
+def test_d03_unhandled_500_counts_against_the_slo(lab, spawn):
+    from control_plane.store import Store
+    from runtimelens.spec import spec_hash
+    cp = spawn("control_plane.app:app", RL_DSN=APP_DSN, RL_PRINCIPALS=lab.principals_path)
+    store = Store(APP_DSN)
+    store.open()
+    try:
+        spec = lab.spec(fields=["discount"])
+        store.create(lab.tenant, spec, spec_hash(spec))
+        store.approve(lab.tenant, spec["probe_id"], lab.sign(spec), None)
+        e, b = str(uuid.uuid4()), str(uuid.uuid4())
+        slot = store.grant(lab.tenant, spec["probe_id"], e, b)
+        reply = httpx.post(cp.url + "/v1/agent/evidence", trust_env=False, headers=lab.headers("workload"), json={
+            "probe_id": spec["probe_id"], "event_id": e, "boot_id": b, "slot": slot, "trace_id": "a" * 32,
+            "captured_at": time.time(), "values": {"discount": "x\x00"}})
+        metrics = httpx.get(cp.url + "/metrics", trust_env=False).text
+        print("status", reply.status_code)
+        assert reply.status_code != 500 or 'code="500"' in metrics
+    finally:
+        store.close()
+
+
 def test_d04_kill_switch_stops_disclosure(lab, tmp_path, monkeypatch):
     from runtimelens.agent import Agent
     kill = tmp_path / "kill"
@@ -192,6 +215,32 @@ def test_d13_non_ascii_subject_matches_between_cli_and_worker():
     assert seen == [typed]
 
 
+def test_d14_slow_prometheus_does_not_stall_housekeeping(monkeypatch):
+    """tidy() asks Prometheus twice per active probe, in series, each with a 2 s timeout."""
+    from control_plane import app as cp
+    from control_plane.slo import SloGuard
+    import socket
+    hole = socket.socket()
+    hole.bind(("127.0.0.1", 0))
+    hole.listen(50)                                    # accepts, never answers
+    guard = SloGuard(url=f"http://127.0.0.1:{hole.getsockname()[1]}")
+
+    class FakeStore:
+        def tenants(self):
+            return ["t"]
+
+        def housekeep(self, _):
+            return {"active": [{"id": str(i), "service": "s", "baseline": 0.1} for i in range(4)], "audit_head": None}
+
+        def gauges(self, _):
+            return {}
+    started = time.perf_counter()
+    cp.tidy(FakeStore(), guard)
+    took = time.perf_counter() - started
+    print(f"one housekeeping pass with 4 active probes: {took:.1f} s")
+    assert took < 5
+
+
 def test_d05d_fingerprint_sees_swapped_constants():
     a = compiled("def f():\n    low = 1000\n    high = 2000\n    return high - low\n")
     b = compiled("def f():\n    low = 2000\n    high = 1000\n    return high - low\n")
@@ -209,6 +258,21 @@ def test_d05f_fingerprint_is_stable_across_hash_seeds():
     seen = {subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True,
                            env={**os.environ, "PYTHONHASHSEED": s, "PYTHONPATH": os.getcwd()}).stdout for s in ("1", "2", "3")}
     assert len(seen) == 1
+
+
+def test_d03b_unhandled_error_log_has_no_values(caplog):
+    """PostgreSQL quotes the failing row in its message, and that row holds captured values."""
+    from control_plane import app as cp
+
+    message = "Failing row contains (captured-value-1234)"
+
+    async def broken(_request):
+        raise ValueError(message)
+    request = types.SimpleNamespace(scope={})
+    reply = asyncio.run(cp.measure(request, broken))
+    assert reply.status_code == 500
+    assert "ValueError" in caplog.text and "in broken" in caplog.text      # still enough to find the bug
+    assert "captured-value-1234" not in caplog.text
 
 
 def test_d04b_kill_switch_between_permit_and_upload(lab, tmp_path, monkeypatch):
