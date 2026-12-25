@@ -1,0 +1,11 @@
+RuntimeLens v0.2.1, commit 6eb0d41, fresh Linux clone, 25 December 2026. PostgreSQL 18.7.
+Docker 29.9.0, Compose 5.6.0 in WSL2. Stack from docker-compose.yml, base profile, then tests/smoke.sh.
+
+checkout-a Up 9 seconds (healthy)
+checkout-b Up 9 seconds (healthy)
+control-plane Up 6 seconds (healthy)
+db Up 9 seconds (healthy)
+runtimelens:lab 306MB
+
+smoke test passed
+smoke exit 0

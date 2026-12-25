@@ -1,0 +1,112 @@
+RuntimeLens v0.2.1, commit 6eb0d41, fresh Linux clone, 25 December 2026. PostgreSQL 18.7.
+Two halves run in parallel, as root with SYS_PTRACE so that attach is allowed.
+
+Python 3.14.11
+============================= test session starts ==============================
+platform linux -- Python 3.14.11, pytest-9.2.0, pluggy-1.7.0 -- /usr/local/bin/python
+rootdir: /w
+configfile: pyproject.toml
+plugins: anyio-4.16.0
+collecting ... collected 11 items
+
+tests/test_end_to_end.py::test_one_user_across_a_fleet PASSED            [  9%]
+tests/test_end_to_end.py::test_first_occurrence_is_captured_on_any_worker PASSED [ 18%]
+tests/test_end_to_end.py::test_control_plane_outage PASSED               [ 27%]
+tests/test_end_to_end.py::test_revoke_and_kill_switch PASSED             [ 36%]
+tests/test_end_to_end.py::test_second_probe_on_a_function_waits_visibly PASSED [ 45%]
+tests/test_end_to_end.py::test_kill_switch_works_while_the_control_plane_hangs PASSED [ 54%]
+tests/test_end_to_end.py::test_new_release_never_arms_an_old_approval PASSED [ 63%]
+tests/test_end_to_end.py::test_compromised_control_plane_cannot_arm PASSED [ 72%]
+tests/test_end_to_end.py::test_attach_to_a_process_that_never_installed_the_sdk PASSED [ 81%]
+tests/test_end_to_end.py::test_mcp_investigation_over_stdio PASSED       [ 90%]
+tests/test_end_to_end.py::test_slo_guard_with_real_prometheus SKIPPED    [100%]
+
+=========================== short test summary info ============================
+SKIPPED [1] tests/test_end_to_end.py:304: no Prometheus binary
+=================== 10 passed, 1 skipped in 66.85s (0:01:06) ===================
+pytest exit 0
+
+Python 3.14.11
+============================= test session starts ==============================
+platform linux -- Python 3.14.11, pytest-9.2.0, pluggy-1.7.0 -- /usr/local/bin/python
+rootdir: /w
+configfile: pyproject.toml
+testpaths: tests
+plugins: anyio-4.16.0
+collecting ... collected 70 items
+
+tests/test_capture_and_spec.py::test_never_runs_application_code PASSED  [  1%]
+tests/test_capture_and_spec.py::test_reads_plain_data PASSED             [  2%]
+tests/test_capture_and_spec.py::test_secret_shapes_are_withheld[eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIx] PASSED [  4%]
+tests/test_capture_and_spec.py::test_secret_shapes_are_withheld[AKIAIOSFODNN7EXAMPLE] PASSED [  5%]
+tests/test_capture_and_spec.py::test_secret_shapes_are_withheld[-----BEGIN PRIVATE KEY-----] PASSED [  7%]
+tests/test_capture_and_spec.py::test_secret_shapes_are_withheld[ghp_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa] PASSED [  8%]
+tests/test_capture_and_spec.py::test_secret_shapes_are_withheld[sk-bbbbbbbbbbbbbbbbbbbbbbbb] PASSED [ 10%]
+tests/test_capture_and_spec.py::test_secret_shapes_are_withheld[someone@example.com] PASSED [ 11%]
+tests/test_capture_and_spec.py::test_secret_shapes_are_withheld[4111 1111 1111 1111] PASSED [ 12%]
+tests/test_capture_and_spec.py::test_card_number_stored_as_int_is_withheld PASSED [ 14%]
+tests/test_capture_and_spec.py::test_bounded_and_hashed PASSED           [ 15%]
+tests/test_capture_and_spec.py::test_signature_binds_every_field_of_the_scope PASSED [ 17%]
+tests/test_capture_and_spec.py::test_wrong_people_cannot_approve PASSED  [ 18%]
+tests/test_control_plane.py::test_100_workers_race_for_3_slots PASSED    [ 20%]
+tests/test_control_plane.py::test_evidence_needs_a_matching_permit PASSED [ 21%]
+tests/test_control_plane.py::test_revoked_probe_grants_and_stores_nothing PASSED [ 22%]
+tests/test_control_plane.py::test_expiry_and_retention PASSED            [ 24%]
+tests/test_control_plane.py::test_row_level_security_blocks_other_tenants PASSED [ 25%]
+tests/test_control_plane.py::test_audit_chain_detects_tampering PASSED   [ 27%]
+tests/test_control_plane.py::test_api_roles_and_validation PASSED        [ 28%]
+tests/test_control_plane.py::test_fails_closed_without_a_database PASSED [ 30%]
+tests/test_correlation.py::test_one_trace_id_everywhere SKIPPED (tel...) [ 31%]
+tests/test_diagnosis.py::test_plan_picks_the_cheaper_equivalent_test PASSED [ 32%]
+tests/test_diagnosis.py::test_plan_refuses_when_policy_hides_the_answer PASSED [ 34%]
+tests/test_diagnosis.py::test_same_symptom_different_causes PASSED       [ 35%]
+tests/test_diagnosis.py::test_abstains PASSED                            [ 37%]
+tests/test_diagnosis.py::test_expressions_are_data_not_code[__import__('os').system('id') == 0] PASSED [ 38%]
+tests/test_diagnosis.py::test_expressions_are_data_not_code[a[0] == 1] PASSED [ 40%]
+tests/test_diagnosis.py::test_expressions_are_data_not_code[(lambda: 1)() == 1] PASSED [ 41%]
+tests/test_diagnosis.py::test_expressions_are_data_not_code[a] PASSED    [ 42%]
+tests/test_diagnosis.py::test_expressions_are_data_not_code[] PASSED     [ 44%]
+tests/test_diagnosis.py::test_expressions_are_data_not_code[f'{a}' == 1] PASSED [ 45%]
+tests/test_diagnosis.py::test_expressions_are_data_not_code[a if b else c] PASSED [ 47%]
+tests/test_diagnosis.py::test_expressions_are_data_not_code[a ** 99999 == 1] PASSED [ 48%]
+tests/test_diagnosis.py::test_expressions_are_data_not_code[a < b < c] PASSED [ 50%]
+tests/test_diagnosis.py::test_model_output_is_validated_and_falls_back PASSED [ 51%]
+tests/test_diagnosis.py::test_eval_gate PASSED                           [ 52%]
+tests/test_engine.py::test_captures_locals_at_the_raise PASSED           [ 54%]
+tests/test_engine.py::test_return_and_line_events PASSED                 [ 55%]
+tests/test_engine.py::test_entry_gating_leaves_bystanders_uninstrumented PASSED [ 57%]
+tests/test_engine.py::test_no_cross_user_capture_with_overlapping_requests PASSED [ 58%]
+tests/test_engine.py::test_limits_expiry_and_single_use PASSED           [ 60%]
+tests/test_engine.py::test_deadline_holds_even_if_nothing_sweeps PASSED  [ 61%]
+tests/test_engine.py::test_policy_is_a_ceiling[change0-field_not_in_policy] PASSED [ 62%]
+tests/test_engine.py::test_policy_is_a_ceiling[change1-field_not_in_policy] PASSED [ 64%]
+tests/test_engine.py::test_policy_is_a_ceiling[change2-target_not_in_policy] PASSED [ 65%]
+tests/test_engine.py::test_policy_is_a_ceiling[change3-code_mismatch] PASSED [ 67%]
+tests/test_engine.py::test_policy_is_a_ceiling[change4-limit_exceeds_policy] PASSED [ 68%]
+tests/test_engine.py::test_policy_is_a_ceiling[change5-limit_exceeds_policy] PASSED [ 70%]
+tests/test_engine.py::test_policy_is_a_ceiling[change6-no_such_line] PASSED [ 71%]
+tests/test_engine.py::test_capture_failure_never_reaches_the_request PASSED [ 72%]
+tests/test_engine.py::test_overhead_breaker PASSED                       [ 74%]
+tests/test_engine.py::test_a_line_disabled_by_one_probe_works_for_the_next PASSED [ 75%]
+tests/test_engine.py::test_never_imports_a_module_to_find_a_target PASSED [ 77%]
+tests/test_engine.py::test_async_functions PASSED                        [ 78%]
+tests/test_regressions_v021.py::test_a_long_lived_worker_can_still_sync PASSED [ 80%]
+tests/test_regressions_v021.py::test_audit_verification_during_writes PASSED [ 81%]
+tests/test_regressions_v021.py::test_missing_rows_are_detected[DELETE FROM audit WHERE tenant_id=%(t)s AND seq=3] PASSED [ 82%]
+tests/test_regressions_v021.py::test_missing_rows_are_detected[DELETE FROM audit_head WHERE tenant_id=%(t)s] PASSED [ 84%]
+tests/test_regressions_v021.py::test_missing_rows_are_detected[DELETE FROM audit WHERE tenant_id=%(t)s] PASSED [ 85%]
+tests/test_regressions_v021.py::test_amounts_are_compared_as_numbers[a > b-a0-b0-supported] PASSED [ 87%]
+tests/test_regressions_v021.py::test_amounts_are_compared_as_numbers[a < b-a1-b1-none_fit] PASSED [ 88%]
+tests/test_regressions_v021.py::test_amounts_are_compared_as_numbers[a - b > 100-a2-b2-supported] PASSED [ 90%]
+tests/test_regressions_v021.py::test_amounts_are_compared_as_numbers[a == b-a3-b3-supported] PASSED [ 91%]
+tests/test_regressions_v021.py::test_amounts_are_compared_as_numbers[a == b-a4-500-supported] PASSED [ 92%]
+tests/test_regressions_v021.py::test_amounts_are_compared_as_numbers[a == b-a5-0.1-supported] PASSED [ 94%]
+tests/test_regressions_v021.py::test_amounts_are_compared_as_numbers[a > b-500-90-insufficient] PASSED [ 95%]
+tests/test_regressions_v021.py::test_amounts_are_compared_as_numbers[a == b-x-x-supported] PASSED [ 97%]
+tests/test_regressions_v021.py::test_amounts_are_compared_as_numbers[a > b-a8-b8-insufficient] PASSED [ 98%]
+tests/test_regressions_v021.py::test_hashed_amounts_match_when_equal PASSED [100%]
+
+=========================== short test summary info ============================
+SKIPPED [1] tests/test_correlation.py:18: telemetry stack not running
+======================== 69 passed, 1 skipped in 11.63s ========================
+pytest exit 0

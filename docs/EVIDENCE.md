@@ -1,6 +1,23 @@
 # What was tested
 
-Run on 23 December 2026 in a two-core x86-64 Linux container. Raw output is in `benchmarks/results/`.
+Raw output is in `benchmarks/results/`.
+
+## v0.2.1, 25 December 2026
+
+From a fresh clone, in Docker under WSL2, with the pinned `python:3.14.11-slim` and `postgres:18.7` images.
+
+| Check | Result |
+| --- | --- |
+| Full suite, CPython 3.14.11 | 79 passed, 2 skipped: no Prometheus binary, no Loki and Tempo (`tests-v0.2.1-3.14.11.txt`) |
+| Same suite, 3.13.18 and 3.12.16 | 78 passed, 3 skipped: the same two, and attach, which needs 3.14 |
+| Attach on the pinned 3.14.11 image | Passed. The caller needs ptrace rights. Without them it fails with `PermissionError` |
+| Diagnosis gate | 200 correct including 80 correct abstentions, exposure 7 of 23 points |
+| Can the gate fail? | Yes. With one condition removed from the `bad_rule` hypothesis it scored 160 of 200 and exited 1 |
+| Compose, base profile | **Ran by hand, not in CI yet.** Built, four containers healthy, `tests/smoke.sh` passed (`compose-v0.2.1.txt`) |
+
+## v0.2, 23 December 2026
+
+Run in a two-core x86-64 Linux container. The benchmark numbers below also come from v0.2 and have not been repeated on v0.2.1.
 
 | Check | Result |
 | --- | --- |
@@ -47,4 +64,4 @@ One replica on one core, 500 distinct workers polling (`sync-capacity.json`): p9
 
 ## Not run
 
-Docker images, Compose, kind and GitHub Actions have never been executed: the container had no Docker daemon. Compose passed `docker compose config`, and the manifests passed kubeconform for Kubernetes 1.37. Grafana was not started, though its queries parse in promtool. No language model was called. The pinned CPython 3.14.11 image was not used; tests ran on 3.14.6.
+kind and GitHub Actions have never been executed. The Kubernetes manifests passed kubeconform for Kubernetes 1.37 and nothing more. The Compose `observe` profile and Grafana were not started, though the Grafana queries parse in promtool. No language model was called.
