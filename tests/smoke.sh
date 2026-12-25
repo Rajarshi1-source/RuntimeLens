@@ -10,7 +10,7 @@ python rl.py approve "$id" --yes >/dev/null
 for _ in $(seq 20); do python rl.py show "$id" | grep -q '"armed"' && break; sleep 0.5; done
 [ "$(buy guest)" = 200 ]
 for _ in $(seq 10); do buy user-7842 >/dev/null; sleep 0.3; done
-python rl.py diagnose "$id" | tee /dev/stderr | grep -q '"supported": "stale_cache"'
+verdict=$(python rl.py diagnose "$id"); echo "$verdict" >&2; grep -q '"supported": "stale_cache"' <<<"$verdict"
 python rl.py export-test "$id" | grep -q "def test_checkout"
 python rl.py audit | grep -q '"intact": true'
 echo "smoke test passed"

@@ -10,7 +10,7 @@ $k apply -f deploy/k8s/namespace.yaml
 val() { sed -n "s/^$1=//p" .rl/lab.env; }
 secret() { $k -n runtimelens create secret generic "$@" --dry-run=client -o yaml | $k apply -f -; }
 secret rl-db --from-literal=password="$(val RL_DB_PASSWORD)"
-secret rl-workload --from-literal=token="$(val RL_WORKLOAD_TOKEN)"
+secret rl-workload --from-literal=token="$(val RL_WORKLOAD_TOKEN)" --from-literal=salt="$(val RL_SUBJECT_SALT)"
 secret rl-principals --from-file=principals.json=.rl/principals.json
 secret rl-policy --from-file=policy.json=.rl/policy.json
 cp control_plane/schema.sql deploy/init-db.sh deploy/k8s/

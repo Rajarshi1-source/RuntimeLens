@@ -1,7 +1,6 @@
 """Defects found in v0.2.1 on 25 December 2026. On CPython 3.14, 25 of these 28 cases fail on v0.2.1.
 
 The other three are fingerprint guards that pass before and after: integer sets, hash seeds, async."""
-
 import asyncio
 import os
 import re
@@ -194,6 +193,22 @@ class Slotted:
 def test_d08_one_unreadable_field_does_not_lose_the_rest():
     out = snapshot({"ok": 1, "cls": Slotted}, ["ok", "cls.total"], {"ok": {}, "cls.total": {}}, b"k")
     assert out["ok"] == 1 and "withheld" in out["cls.total"]
+
+
+def test_d09_describe_targets_is_cheap(lab):
+    from runtimelens.engine import Engine
+    engine = Engine(lab.policy)
+    started = time.perf_counter()
+    for _ in range(200):
+        engine.describe_targets()
+    each = (time.perf_counter() - started) / 200 * 1e6
+    print(f"describe_targets: {each:.0f} us per poll for one 9-line function")
+    assert each < 20
+
+
+def test_d10_k8s_checkout_has_the_salt():
+    text = open("deploy/k8s/checkout.yaml").read()
+    assert "RL_SUBJECT_SALT" in text, "log subject_ref is an HMAC with an empty key in Kubernetes"
 
 
 def test_d13_non_ascii_subject_matches_between_cli_and_worker():
