@@ -47,7 +47,7 @@ On Windows use WSL2, keep the repository on the Linux filesystem, and run Docker
 | Liveness `/healthz`, readiness `/readyz` | Only readiness needs the database. Swap them and a database outage becomes a restart loop |
 | 2 replicas, `maxUnavailable: 0`, disruption budget 1 | Availability, not load. One core serves about 400 polls/s |
 | `RL_RELEASE` per rollout | Workers refuse approvals for another release. `kind-up.sh` uses the image id, because a locally loaded image has no registry digest |
-| No service account token | Nothing here calls the Kubernetes API |
+| Default service account token off everywhere but the control plane | It may create TokenReviews and nothing else. Workers get a projected token with the audience `runtimelens`, useless for the Kubernetes API |
 | Read-only root, all capabilities dropped | Also blocks attach in many clusters, which is a good default |
 | `/tmp` as `emptyDir` | The kill file lives there |
 | NetworkPolicy | Only the control plane reaches the database. Needs a CNI that enforces it |

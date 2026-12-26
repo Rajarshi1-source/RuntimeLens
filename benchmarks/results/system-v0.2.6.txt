@@ -1,0 +1,33 @@
+RuntimeLens v0.2.6, 26 December 2026, Docker under WSL2, PostgreSQL 18.7.
+
+== kind v0.33.0, one node, real TokenReview. Run on the code of commit 1b04524, except for the index probe_recent
+kind-up exit 0
+smoke with the SLO guard exit 0: smoke test passed
+deploy/kind-check.sh exit 0: cluster check passed: 5 pods scraped, policies enforced, workers known by their pod
+token in the checkout pod: audience runtimelens, account system:serviceaccount:runtimelens:checkout, 3600 s, bound to the pod.
+no token for the Kubernetes API in that pod
+token of a deleted pod: accepted before, refused by every replica 68 s after the pod was gone (answers are remembered for 60 s)
+kind-up.sh with a .rl/ from before v0.2.6: stops before it creates a cluster
+control plane without RL_WORKLOAD_AUTH: does not start, and names the setting
+
+== tests/telemetry.sh and Compose, commit b9dd767
+telemetry exit 0: ========================= 3 passed in 90.66s (0:01:30) =========================
+compose up exit 0
+smoke exit 0: smoke test passed
+observe up exit 0
+smoke with the SLO guard exit 0: smoke test passed
+dashboard check exit 0: telemetry check passed
+rl-p6c-checkout-a-1 Up 40 seconds (healthy)
+rl-p6c-checkout-b-1 Up 39 seconds (healthy)
+rl-p6c-collector-1 Up 39 seconds
+rl-p6c-control-plane-1 Up 38 seconds (healthy)
+rl-p6c-db-1 Up About a minute (healthy)
+rl-p6c-grafana-1 Up 39 seconds
+rl-p6c-loki-1 Up 38 seconds
+rl-p6c-prometheus-1 Up 40 seconds
+rl-p6c-tempo-1 Up 39 seconds
+-- quota through the command line, limit 20
+proposal 21 refused: 429: {"detail":"This tenant has 20 open probes, the most allowed. Retry in 894 s, or ask your team which probe can be revoked."}
+
+== The hung-upload drill failed once on 3.12: a gap of 5.18 s with a 5 s lease. The cost breaker had ended the probe on a busy
+machine, so the worker was idle. Traced afterwards, eight runs of 16 s each: probe armed, longest gap 3.2 s; probe ended, 5.3 s.

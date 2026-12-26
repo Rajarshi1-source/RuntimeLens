@@ -70,7 +70,7 @@ RL_WORKLOAD_TOKEN=... python -m runtimelens.attach --pid <pid> --app demo.checko
   --policy .rl/policy.json --url http://127.0.0.1:8080
 ```
 
-Both sides need the same Python 3.14 minor version, and the caller needs ptrace rights on the target. Set `PYTHON_DISABLE_REMOTE_DEBUG=1` on services where nobody should ever do this.
+Both sides need the same Python 3.14 minor version, and the caller needs ptrace rights on the target. In Kubernetes set `RL_WORKLOAD_TOKEN_FILE` instead of the token. Set `PYTHON_DISABLE_REMOTE_DEBUG=1` on services where nobody should ever do this.
 
 ## Test it
 

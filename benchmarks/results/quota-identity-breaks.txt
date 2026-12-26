@@ -1,0 +1,32 @@
+Can the Phase 6 tests fail? 23 breaks, planted one at a time in a copy of the code. CPython 3.14.11, PostgreSQL 18.7.
+Columns: break | result | tests that failed
+
+answers remembered for ever | 1 failed, 15 passed | test_a_review_is_remembered_briefly
+any service in a permit | 1 failed, 15 passed | test_a_worker_speaks_only_for_its_own_service
+any service in the heartbeat | 1 failed, 15 passed | test_a_worker_speaks_only_for_its_own_service
+asks the cluster every time | 1 failed, 15 passed | test_a_review_is_remembered_briefly
+audience in the answer ignored | 1 failed, 15 passed | test_tokens_made_for_something_else_are_refused[bad1]
+boot id not tied to the pod | 1 failed, 15 passed | test_a_worker_cannot_use_the_boot_id_of_another_pod
+conflict audited every time | 2 failed, 16 passed | test_a_second_upload_with_other_content_is_recorded[change0] test_a_second_upload_with_other_content_is_recorded[change1]
+expired probes still count | 1 failed, 7 passed | test_finished_probes_free_the_quota
+hourly limit never forgets | 1 failed, 7 passed | test_one_requester_cannot_file_all_day
+hourly limit shared by the tenant | 1 failed, 7 passed | test_one_requester_cannot_file_all_day
+listed account need not be a workload | 1 failed, 15 passed | test_a_pod_token_opens_the_worker_api_and_nothing_else
+no answer counts as a no | 3 failed, 13 passed | test_no_answer_is_not_a_no[403] test_no_answer_is_not_a_no[500] test_a_silent_cluster_fails_closed_and_the_worker_may_retry
+no lock around the count | 1 failed, 7 passed | test_twenty_at_once_against_a_limit_of_five
+off by one | 4 failed, 4 passed | test_twenty_at_once_against_a_limit_of_five test_finished_probes_free_the_quota test_the_answer_says_when_to_come_back test_refusals_are_counted_but_do_not_grow_the_audit_chain
+one lock for all tenants and one count | 8 passed |
+other content passes silently | 2 failed, 16 passed | test_a_second_upload_with_other_content_is_recorded[change0] test_a_second_upload_with_other_content_is_recorded[change1]
+service name of any shape | 4 failed, 14 passed | test_service_names_are_plain[Checkout-False] test_service_names_are_plain[-False] test_service_names_are_plain[-a-False] test_service_names_are_plain[x"} or vector(1) #-False]
+shared token still works in a cluster | 1 failed, 15 passed | test_a_pod_token_opens_the_worker_api_and_nothing_else
+states for any probe | 1 failed, 15 passed | test_a_worker_speaks_only_for_its_own_service
+static when nothing is set | 1 failed, 15 passed | test_the_choice_must_be_explicit[env0-RL_WORKLOAD_AUTH]
+token read once | 1 failed, 15 passed | test_the_agent_reads_a_rotated_token
+token without a pod accepted | 1 failed, 15 passed | test_tokens_made_for_something_else_are_refused[bad2]
+waits for the last probe, not the first | 1 failed, 7 passed | test_the_answer_says_when_to_come_back
+
+'one lock for all tenants and one count' drops the tenant filter from the query. Nothing fails, because row-level security
+filters the same rows again. That is the second layer working, not a gap in the tests.
+
+Query plans for the hourly limit with 200,000 finished probes, one run each, EXPLAIN ANALYZE execution time:
+without probe_recent: parallel sequential scan, 67.064 ms. With it: index scan backward, 0.109 ms. Index size 6184 kB.

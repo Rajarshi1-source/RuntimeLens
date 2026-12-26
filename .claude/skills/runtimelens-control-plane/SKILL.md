@@ -57,8 +57,8 @@ Any new field alters the hash, so old signatures stop verifying. That is intende
 | 401 / 403 | Unknown token / wrong role |
 | 409 | Valid, but the state does not allow it. Raise `Conflict` |
 | 422 | Malformed, outside policy, or a bad signature |
-| 429 | Over a quota. Not used yet; send `Retry-After` |
-| 503 | Store unavailable. The middleware does this. Fail closed |
+| 429 | Over a quota, with `Retry-After` and the wait in the text |
+| 503 | Store unavailable, or Kubernetes did not answer a token review. Fail closed. Never a 4xx, because a worker gives up on those |
 
 `/healthz` must never touch the database, or a database outage restarts every replica. `/readyz` must.
 
@@ -66,13 +66,14 @@ Any new field alters the hash, so old signatures stop verifying. That is intende
 
 `pending` to `active`, `expired` or `revoked`. `active` to `exhausted`, `expired` or `revoked`. **Nothing returns to `active`.** A rerun needs a new signature. Stopping is easy for everyone and starting is hard, so investigators may revoke as well.
 
-## Quotas (not built)
+## Quotas (built in v0.2.6, `Store._check_quota`)
 
-Limit pending plus active probes per tenant. The trap is a race: two proposals both count 4 and both insert. Count and insert in one transaction **behind a lock**; see `runtimelens-postgres-store`. Return 429, and make the limit configurable.
+Two limits: 20 pending plus active probes per tenant, and 30 proposals per requester and hour. The trap is a race: two proposals both count 4 and both insert. Count and insert in one transaction **behind a lock**; see `runtimelens-postgres-store`.
 
 - **A cap is not a rate limit.** Pending proposals expire after 15 minutes, so a cap of 20 still allows 80 an hour. To stop noise, add a limit per requester per hour as well.
 - The cap is shared: one looping agent can block its whole team. Say so in the runbook.
 - Put the wait in `detail` as well as `Retry-After`. The MCP server and CLI show only the body.
+- Do not tell an agent to revoke something to make room. The open probes may belong to its teammates.
 - Count refusals in a metric, not in the audit chain, or the looping agent grows the chain.
 - Use the same value on every replica. Old replicas do not enforce it during a rollout.
 
@@ -81,7 +82,7 @@ Limit pending plus active probes per tenant. The trap is a race: two proposals b
 | Lab | Real | Watch for |
 | --- | --- | --- |
 | Static operator tokens | OIDC | Map groups to roles on the server. The reviewer's signing key is still separate from login |
-| One shared workload token | Projected service account token, checked with TokenReview | Set an audience. Cache briefly. Bind `boot_id` to the pod |
+| One shared workload token | **Built** in v0.2.6: `control_plane/identity.py`, `RL_WORKLOAD_AUTH=kubernetes` | Check the audience in the **answer**. `Principal.process` mixes the pod id into `boot_id`, so use it for every value that names a worker process |
 | Plain HTTP | Mutual TLS | Signatures do not replace it: evidence still needs privacy |
 
 Keep `Principal` as the only thing handlers see, so these changes stay inside `allow()`.
