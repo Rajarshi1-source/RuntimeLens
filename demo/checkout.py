@@ -114,5 +114,6 @@ async def metrics():
 
 if os.getenv("RL_MODE") == "sdk":
     from runtimelens.agent import instrument
-    app.state.lens = instrument(app, os.environ["RL_POLICY"], os.environ["RL_URL"], os.environ["RL_WORKLOAD_TOKEN"],
-                                gate=os.getenv("RL_GATE", "1") == "1")
+    token_file = os.getenv("RL_WORKLOAD_TOKEN_FILE", "")                   # Kubernetes
+    app.state.lens = instrument(app, os.environ["RL_POLICY"], os.environ["RL_URL"], "" if token_file else os.environ["RL_WORKLOAD_TOKEN"],
+                                token_file=token_file, gate=os.getenv("RL_GATE", "1") == "1")

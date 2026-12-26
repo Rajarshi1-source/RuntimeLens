@@ -51,7 +51,7 @@ def cpu_seconds(pid):
     return (int(fields[11]) + int(fields[12])) / os.sysconf("SC_CLK_TCK")
 
 
-cp, cp_url = serve("control_plane.app:app", "1", RL_DSN=APP_DSN, RL_PRINCIPALS=lab.principals_path)
+cp, cp_url = serve("control_plane.app:app", "1", RL_DSN=APP_DSN, RL_PRINCIPALS=lab.principals_path, RL_WORKLOAD_AUTH="static")
 api = httpx.Client(base_url=cp_url, trust_env=False)
 
 

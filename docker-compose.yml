@@ -40,6 +40,7 @@ services:
     environment:
       RL_DSN: postgresql://rl_app:${RL_DB_PASSWORD}@db:5432/postgres
       RL_PRINCIPALS: /config/principals.json
+      RL_WORKLOAD_AUTH: static           # lab only: every worker shares one token. Kubernetes uses pod tokens
       RL_PROMETHEUS_URL: ${RL_PROMETHEUS_URL:-}
     volumes: ["./.rl/principals.json:/config/principals.json:ro"]     # the reviewer key is never mounted
     ports: ["127.0.0.1:8080:8080"]

@@ -4,6 +4,7 @@
 
 The caller needs ptrace rights on the target and the same Python minor version. The workload token
 is read from RL_WORKLOAD_TOKEN and written to a 0600 file that the target deletes after reading.
+In Kubernetes set RL_WORKLOAD_TOKEN_FILE instead: a path that the target can read, and keeps reading.
 """
 import argparse
 import json
@@ -26,7 +27,7 @@ def _runtimelens_boot(path={config!r}):
         if getattr(app, "_runtimelens", None):
             result = "already attached"
         else:
-            agent = start(cfg["policy"], cfg["url"], cfg["token"])
+            agent = start(cfg["policy"], cfg["url"], cfg["token"], token_file=cfg["token_file"])
             if app.middleware_stack is None:
                 app.middleware_stack = app.build_middleware_stack()
             app.middleware_stack = LensMiddleware(app.middleware_stack, agent.engine)
@@ -41,7 +42,7 @@ threading.Thread(target=_runtimelens_boot, name="runtimelens-boot", daemon=True)
 """
 
 
-def attach(pid: int, app: str, policy: str, url: str, token: str, wait_s=15.0) -> str:
+def attach(pid: int, app: str, policy: str, url: str, token="", wait_s=15.0, token_file="") -> str:
     import time
     if sys.version_info < (3, 14):
         raise RuntimeError("attach needs Python 3.14 or newer on both sides; use instrument() instead")
@@ -52,7 +53,7 @@ def attach(pid: int, app: str, policy: str, url: str, token: str, wait_s=15.0) -
     package_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     site = [p for p in sys.path if p.endswith("site-packages")]
     result = os.path.join(folder, "result")
-    files = {"config": json.dumps({"app": app, "policy": os.path.abspath(policy), "url": url, "token": token,
+    files = {"config": json.dumps({"app": app, "policy": os.path.abspath(policy), "url": url, "token": token, "token_file": token_file,
                                    "sys_path": [package_root, *site], "result": result})}
     files["boot.py"] = BOOTSTRAP.format(config=os.path.join(folder, "config"))
     for name, text in files.items():
@@ -83,7 +84,8 @@ def main():
     for name in ("app", "policy", "url"):
         parser.add_argument("--" + name, required=True)
     args = parser.parse_args()
-    outcome = attach(args.pid, args.app, args.policy, args.url, os.environ["RL_WORKLOAD_TOKEN"])
+    token_file = os.getenv("RL_WORKLOAD_TOKEN_FILE", "")
+    outcome = attach(args.pid, args.app, args.policy, args.url, "" if token_file else os.environ["RL_WORKLOAD_TOKEN"], token_file=token_file)
     print(outcome)
     sys.exit(0 if outcome.endswith("attached") else 1)
 

@@ -39,6 +39,7 @@ CREATE TABLE probe (
 );
 CREATE INDEX probe_sync ON probe (tenant_id, service, release) WHERE state = 'active';
 CREATE INDEX probe_due ON probe (tenant_id, expires_at) WHERE state IN ('pending','active');
+CREATE INDEX probe_recent ON probe (tenant_id, created_at);              -- the hourly limit, and the list of latest probes
 
 CREATE TABLE ack (                          -- what each worker says it did with each probe
   tenant_id text NOT NULL,

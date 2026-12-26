@@ -26,11 +26,11 @@ CLOCK_JUMP_S = 300                                     # how far a host clock ma
 
 
 class Agent(threading.Thread):
-    def __init__(self, policy: Policy, url: str, token: str, interval_s=1.0, idle_interval_s=4.0,
-                 gate=True):
+    def __init__(self, policy: Policy, url: str, token="", interval_s=1.0, idle_interval_s=4.0,
+                 gate=True, token_file=""):
         super().__init__(name="runtimelens-agent", daemon=True)
         self.policy, self.url, self.token, self.interval_s = policy, url.rstrip("/"), token, interval_s
-        self.idle_interval_s = idle_interval_s
+        self.idle_interval_s, self.token_file = idle_interval_s, token_file
         self.boot_id = str(uuid.uuid4())
         self.escrow: queue.Queue = queue.Queue(maxsize=32)
         self.engine = Engine(policy, on_capture=self._offer, gate=gate)
@@ -53,6 +53,9 @@ class Agent(threading.Thread):
             return False
 
     def _call(self, path: str, body: dict) -> tuple[int, dict]:
+        if self.token_file:                            # each time: Kubernetes replaces the token while we run
+            with open(self.token_file, encoding="utf-8") as handle:
+                self.token = handle.read().strip()
         request = urllib.request.Request(self.url + path, json.dumps(body).encode(), method="POST", headers={
             "Authorization": "Bearer " + self.token, "Content-Type": "application/json"})
         try:
@@ -212,14 +215,14 @@ class Agent(threading.Thread):
         self.engine.stop()
 
 
-def start(policy_path: str, url: str, token: str, **options) -> Agent:
+def start(policy_path: str, url: str, token="", **options) -> Agent:
     agent = Agent(Policy.load(policy_path), url, token, **options)
     agent.start()
     return agent
 
 
-def instrument(app, policy_path: str, url: str, token: str, **options) -> Agent:
-    """The normal install: one call while building a Starlette or FastAPI app."""
+def instrument(app, policy_path: str, url: str, token="", **options) -> Agent:
+    """The normal install: one call while building a Starlette or FastAPI app. In Kubernetes pass token_file, not token."""
     from .middleware import LensMiddleware
     agent = start(policy_path, url, token, **options)
     app.add_middleware(LensMiddleware, engine=agent.engine)
