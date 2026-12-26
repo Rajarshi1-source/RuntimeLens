@@ -1,6 +1,6 @@
 [project]
 name = "runtimelens-lab"
-version = "0.2.7"
+version = "0.2.8"
 description = "Request-scoped, reviewer-signed runtime snapshots for live CPython services"
 requires-python = ">=3.12"
 license = "Apache-2.0"

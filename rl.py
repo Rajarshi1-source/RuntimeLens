@@ -1,9 +1,11 @@
 """Operator CLI. `python rl.py init` creates a local lab; the reviewer key stays on this machine."""
 import argparse
+import ast
 import decimal
 import hashlib
 import json
 import os
+import pathlib
 import secrets
 import sys
 import time
@@ -90,9 +92,24 @@ def live_target():
     sys.exit("No live checkout worker. Start or attach one first.")
 
 
+def source_of(target: str) -> str:
+    """The function as it is in this checkout. Not imported, only read."""
+    module, _, name = target.partition(":")
+    text = pathlib.Path(__file__).with_name(module.split(".")[0]).joinpath(*module.split(".")[1:]).with_suffix(".py").read_text(encoding="utf-8")
+    return next(ast.get_source_segment(text, n) for n in ast.parse(text).body
+                if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name == name)
+
+
 def propose(args):
+    if args.shadow:                                    # asked for, so a missing setting is said before anything is filed
+        from diagnosis import llm, shadow
+        try:
+            writer = llm.OpenAICompatible()
+        except KeyError as missing:
+            sys.exit(f"--shadow needs {missing}")
     row, item = live_target()
-    chosen = plan(pack(args), {f: r["exposure"] for f, r in item["fields"].items()})
+    allowed = {f: r["exposure"] for f, r in item["fields"].items()}
+    chosen = plan(pack(args), allowed)
     if chosen["status"] != "capture":
         sys.exit(json.dumps(chosen))
     chosen["fields"] = sorted({*chosen["fields"], *args.also})
@@ -102,6 +119,9 @@ def propose(args):
         "service": row["service"], "release": row["release"], "target": TARGET, "fingerprint": item["fingerprint"],
         "event": "raise", "subject_ref": ref, "fields": chosen["fields"], "ttl_s": args.ttl, "hit_cap": args.hits,
         "purpose": args.purpose}))
+    if args.shadow:                                    # last: a slow or broken provider cannot hold the probe up
+        shadow.observe(writer, writer.model, source_of(TARGET), args.log_line, allowed,
+                       {k: chosen[k] for k in ("fields", "exposure")}, path("shadow.jsonl"))
 
 
 def approve(args):
@@ -187,6 +207,8 @@ def main():
     p.add_argument("--also", nargs="*", default=[], help="extra fields, e.g. order.total for export-test")
     p.add_argument("--purpose", default="Checkout 500 for one customer")
     p.add_argument("--hypotheses", default="diagnosis/checkout_pack.json")
+    p.add_argument("--shadow", action="store_true", help="also ask the model in RL_LLM_MODEL. Its answer is only logged")
+    p.add_argument("--log-line", default="Invalid order price", help="what the model is told about the failure")
     add("approve", approve, "probe").add_argument("--yes", action="store_true")
     add("diagnose", diagnose, "probe").add_argument("--hypotheses", default="diagnosis/checkout_pack.json")
     add("export-test", export_test, "probe")
