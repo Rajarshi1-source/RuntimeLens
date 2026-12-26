@@ -43,9 +43,11 @@ READ COMMITTED is enough *because* the condition is on the row being updated. A 
 1. `verify_audit` read the head and the rows in two statements. Under READ COMMITTED each sees its own snapshot, so an append in between looked like tampering. In a tight loop against a busy writer, 188 of 1,518 checks gave a false alarm.
 2. It treated a missing head row as intact, which hides a deleted tail.
 
-If `verify_audit` runs two `SELECT`s, it still has both. The fix is one statement with a `FULL JOIN`. The lesson carries over: **two reads that must agree belong in one statement or a REPEATABLE READ transaction.**
+If `verify_audit` runs two `SELECT`s, it still has both. The fix is one statement with a `FULL JOIN`. Both are fixed. The lesson carries over: **two reads that must agree belong in one statement or a REPEATABLE READ transaction.**
 
 A chain shows tampering; it does not prevent it. Someone who can rewrite every row and the head can forge a new chain, so head hashes are also logged outside the database.
+
+**An empty chain is `intact`.** Delete all rows and the head, and the tenant looks new. Only a checkpoint kept outside shows it: `rl.py audit --from <seq>:<hash>`. A checkpoint also keeps the check short, because the whole chain must be read in 2 s.
 
 All of a tenant's audited actions queue on one `audit_head` row. That is fine at human rates. If grants become frequent, shard the chain by service.
 
@@ -57,7 +59,14 @@ Two control plane versions run together during a rollout, so:
 2. **Deploy** code that writes both shapes and reads the new one.
 3. **Contract** one release later.
 
-`CREATE INDEX CONCURRENTLY` cannot run in a transaction. Set a short `lock_timeout` on any `ALTER TABLE` so it fails instead of blocking every poll. v0.2 has one `schema.sql` and no migration tool. When a second version is needed, add numbered SQL files and a version table before reaching for a framework.
+`CREATE INDEX CONCURRENTLY` cannot run in a transaction. Set a short `lock_timeout` on any `ALTER TABLE` so it fails instead of blocking every poll. 
+
+Since v0.2.7 there are two ways to the same schema, and a test compares the result:
+
+- `schema.sql` is the whole current schema, for an empty database.
+- `control_plane/migrations/NNN_*.sql` changes an existing one. Make it safe to repeat. Raise the version in both, and `SCHEMA` in `store.py`. `/readyz` answers 503 on an older schema, so a rollout stops while the old replicas serve.
+
+Before you change either, freeze the current `schema.sql` as `tests/schema_vN.sql`, so the upgrade is tested from the real thing.
 
 ## Tests that prove something
 

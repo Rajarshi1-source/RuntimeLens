@@ -53,7 +53,8 @@ An earlier series of five runs (`sync-v0.2.5-run1.json`) shows the same directio
 
 ## Consequences
 
-- Arming on an idle fleet takes up to about 5 s. With two workers under Compose, `rl.py approve` returned after 1.8 to 5.5 s in eight tries, including the start of the command itself (`system-v0.2.5.txt`). The 5 s target is not proven over a real network: there is no arm latency metric before Phase 7.
+- Arming on an idle fleet takes up to about 5 s. With two workers under Compose, `rl.py approve` returned after 1.8 to 5.5 s in eight tries, including the start of the command itself (`system-v0.2.5.txt`). The 5 s target is not proven over a real network: `rl_arm_seconds` measures it since v0.2.7, and nobody has run it there.
+- Since v0.2.7 a worker reports a new state after 0.1 s and not at its next poll. With 60 idle workers and six approvals, 100% were known to be armed within 5 s, and 97.5% with the v0.2.6 worker. One run each (`arm-v0.2.6.json`, `arm-v0.2.7.json`).
 - `rl.py approve` waits for the live workers, because a failure reproduced earlier is missed.
 - Revoking is as fast as before, because a worker with a probe is busy.
 

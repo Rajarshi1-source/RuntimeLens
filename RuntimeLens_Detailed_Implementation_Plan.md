@@ -18,7 +18,7 @@ This plan implements [`RuntimeLens_Implementation_Plan_REV2.md`](RuntimeLens_Imp
 - **The MVP inside the zips is real and works.** v0.2 with the v0.2.1 fixes passes its suite on CPython 3.12, 3.13 and 3.14 with PostgreSQL 18.7. Docker Compose, which Rev 2 lists as never run, built and passed the demo.
 - **15 further defects were found.** All are reproduced or shown directly in the files. Two are urgent: a large string in a captured local stalls the customer's request, and `export-test` can run captured text as code on the reviewer's laptop.
 - **All 15 are fixed**: 13 in v0.2.2 ([`docs/FIXES-v0.2.2.md`](docs/FIXES-v0.2.2.md)), D-12 in Phase 0 and D-11 in Phase 2. Phase 2 found and fixed one more, D-16 ([`docs/FIXES-v0.2.3.md`](docs/FIXES-v0.2.3.md)), and Phase 4 five more, D-17 to D-21 ([`docs/FIXES-v0.2.4.md`](docs/FIXES-v0.2.4.md)).
-- **Not built yet:** model evaluation, OIDC for people, mutual TLS, and the metrics that two SLOs need.
+- **Not built yet:** model evaluation, OIDC for people and mutual TLS.
 
 **Do these first, in this order:** Phase 0, Phase 1, Phase 2. Together they turn the zips into a public-ready repository with a CI badge. Everything after that can be reordered within the dependencies in [section 6](#6-phase-map).
 
@@ -74,10 +74,10 @@ Run in containers built from the pinned images, `python:3.14.11-slim` and `postg
 | SLO guard (D6) | 13.2 | Tested on 23 December | D-11, D-14 |
 | REST API and roles | 7.2 | Tested | OIDC for people |
 | MCP tools, no approve tool | 7.3 | Tested over stdio | None |
-| Schema, slot race, row-level security, audit chain | 8 | Tested | Migrations, retention policy |
+| Schema, slot race, row-level security, audit chain | 8 | Tested | None. Migrations and `trim_history` came in Phase 7 |
 | Trace and log correlation | 15 | Tested on 23 December | Run it in CI |
-| Burn-rate alerts | 15 | Written | 4xx sync alert, live check |
-| Grafana dashboard | 15 | Written | `sum` double-counts replicas; screenshots |
+| Alerts | 15 | Tested | Phase 7, done. The two burn-rate alerts fired only in rule tests |
+| Grafana dashboard | 15 | Tested | Phase 7, done |
 | Diagnosis gate | 16.4 | Tested | None |
 | Model comparison harness | 16 | Tested in the skill, not in the repository | Phase 8 |
 | Compose, base profile | 17.1 | Ran once | Run it in CI |
@@ -88,7 +88,7 @@ Run in containers built from the pinned images, `python:3.14.11-slim` and `postg
 | Tenant quota | 21.5, 22 | Tested | Phase 6, done |
 | Workload identity | 14 | Tested | Phase 6, done |
 | OIDC, mutual TLS | 14 | Designed | Not scheduled |
-| Arm and evidence latency SLIs | 4 | Target only, no metric | Phase 7 |
+| Arm and evidence latency SLIs | 4 | Tested | Phase 7, done: measured, not "met" |
 | Public replay of v0.2 | 17.5 | Shows v0.1 | Phase 9 |
 
 ---
@@ -141,8 +141,8 @@ Found in Phase 4, all fixed in v0.2.4:
 | Uploads share the agent thread with sync. A hung control plane plus a full escrow can outlast the lease | `agent.py`, `_commit` | Phase 4, done: D-18 |
 | One tenant's housekeeping error stops the loop for the tenants after it | `app.py`, `tidy` | Phase 4, done: D-19 |
 | `closed`, `refused` and `reported` grow for the life of the process | `agent.py`, `engine.py` | Phase 5, done |
-| Audit verification reads the whole chain under a 2 s timeout, and the chain is never trimmed | `store.py` | Phase 7 |
-| Removing the audit rows **and** the head looks like a new tenant: `intact`, 0 entries. Only the exported anchors reveal it | `store.py` | Phase 7 |
+| Audit verification reads the whole chain under a 2 s timeout, and the chain is never trimmed | `store.py` | Phase 7, done: checkpoints and `trim_history` |
+| Removing the audit rows **and** the head looks like a new tenant: `intact`, 0 entries. Only the exported anchors reveal it | `store.py` | Phase 7, done: `rl.py audit --from` |
 | The production image also installs pytest, MCP and test tools | `Dockerfile` | Phase 2, done |
 | After a host restart, Compose brings back the control plane and checkout but not the database, because only the app services have a restart policy. Seen in Phase 2 | `docker-compose.yml` | Phase 4, done: D-21 |
 
@@ -574,6 +574,14 @@ Keep `Principal` as the only thing handlers see. The static-token path stays for
 
 **Goal.** Each SLI in §4 has a metric, an alert or a stated reason for having none.
 
+**Status: built on 26 December 2026 as v0.2.7, tested locally, a real kind cluster included.** All tasks are done. Details: [FIXES-v0.2.7.md](docs/FIXES-v0.2.7.md). What differs from the text below, or was found on the way:
+
+- **A worker now reports `armed` at once.** It used to wait for its next poll, so 7.1 would have shown about a second that nobody waited for.
+- **A histogram cannot show who never answered.** `ApprovalUnanswered` was added for that, and `ProbeUnguarded` for an approval without a baseline.
+- Workers that waited behind another probe are excluded from 7.1 as well, and counted.
+- After a rollout `rl.py propose` could choose the old release. Found by running the smoke test right after an upgrade on kind.
+- Bystander p99 has no metric, on purpose: production traffic has no version without the SDK to compare with. It needs a benchmark on a separate load machine.
+
 | # | Task | Detail |
 | --- | --- | --- |
 | 7.1 | `rl_arm_seconds` histogram | Observe `now - approved_at` when a worker first reports `armed`. **Exclude** workers that started after the approval, or a rolling restart looks like slow arming. This needs `first_seen` on `worker` |
@@ -688,6 +696,7 @@ D-06 raised the bar: a model that writes `1 == 1` now fails validation and falls
 | 5 | First lab shortcut to remove | **Workload identity**, as recommended. Built in v0.2.6 |
 | 6 | When to make the repository public | **Settled.** Public since 25 December 2026. The whole history, zips included, was scanned: no keys or tokens |
 | 7 | Archive Rev 1 and the zips, or delete them | Recommended: archive. They show how the design changed |
+| 8 | How long to keep history | **Open, yours.** Suggested: 90 days for probes, permits and answers, one year for the audit chain. Nothing is deleted until the owner runs `trim_history` |
 
 None of these blocks Phases 0 to 2.
 
@@ -703,6 +712,9 @@ Rev 2 has **not** been edited. These lines are out of date or contradicted by a 
 | 2 (row 11), 6.4 | The fingerprint covers bytecode, constants and names | Also nested functions, constant order and line layout, from v0.2.2 (D-05). The `policy.py` comment "a changed body never matches" is only true from then on | Phase 1 |
 | 6.5 | `Decimal` comes out as a scalar | It comes out as `{"decimal": "..."}`. Add the new `withheld` reasons | Phase 1 |
 | 6.8 | SDK is under 800 lines | About 830 lines after hardening | Phase 1 |
+| 4, 15 | Arm and evidence latency are targets without a metric | Measured by `rl_arm_seconds` and `rl_evidence_seconds`, with alerts. Not "met" | Phase 7 |
+| 8.4 | One schema file | Numbered migrations next to `schema.sql`, and `/readyz` refuses an older schema | Phase 7 |
+| 8, 14 | History is kept without a limit | The owner may trim it. The service cannot. An empty audit chain proves nothing without a checkpoint | Phase 7 |
 | 7.2 | No 429 | Quota response, and 409 for a second upload with other content. `service` accepts lower case letters, digits, `-` and `_` only | Phase 6 |
 | 14 | One shared workload token | Pod tokens in Kubernetes. The shared token is left for the Compose lab, behind `RL_WORKLOAD_AUTH=static` | Phase 6 |
 | 13.1 | Four rows "not separately tested" | Tested | Phase 4 |
