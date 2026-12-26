@@ -2,9 +2,26 @@
 
 Raw output is in `benchmarks/results/`.
 
+## v0.2.8, 26 December 2026
+
+Same setup, run locally. Tools to choose a model: [FIXES-v0.2.8.md](FIXES-v0.2.8.md). **No live model was called and no held-out incident exists, so there is no result for any model.** CI has not run on it yet.
+
+| Check | Result |
+| --- | --- |
+| Full suite, CPython 3.14.11 | 268 passed, 3 skipped, in three parts (`tests-v0.2.8-3.14.11.txt`). The three need real telemetry servers and were not run for this version |
+| Same suite, 3.13.18 and 3.12.16 | 267 passed, 4 skipped: the same three, and attach |
+| Record, replay and compare with a stand-in model | A planted bad challenger exits 1. A missing recording and a failing provider exit 2. No key was set (`model-eval-drill.txt`) |
+| `rl.py propose --shadow` against the Compose lab | The probe was filed with a good and with a failing stand-in. The answer went to the log only |
+| Compose, base profile | Smoke test passed. Kind and the `observe` profile were not run: the two services changed only their version number |
+| Can the tests fail? | 37 breaks were planted. Five were missed at first, the tests were corrected, and all 37 are now caught (`model-eval-breaks.txt`) |
+| Diagnosis gate | Unchanged: 200 correct including 80 correct abstentions, exposure 7 of 23 |
+
+- The first run against a real socket found that the adapter could never talk to a model without a key. All tests with stand-ins inside Python had passed.
+- Eight weaknesses in capture, engine and `grant_slot` were reported and reproduced on v0.2.7. They are **not fixed** in v0.2.8. The list is in the [detailed plan](../RuntimeLens_Detailed_Implementation_Plan.md#phase-8-model-evaluation).
+
 ## v0.2.7, 26 December 2026
 
-Same setup, run locally. Both latency targets now have a metric: [FIXES-v0.2.7.md](FIXES-v0.2.7.md). **Measured is not met**: a 30-day target needs 30 days. CI has not run on it yet.
+Same setup, run locally. Both latency targets now have a metric: [FIXES-v0.2.7.md](FIXES-v0.2.7.md). **Measured is not met**: a 30-day target needs 30 days. CI passed on pull request 8, kind included.
 
 | Check | Result |
 | --- | --- |

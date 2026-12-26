@@ -32,6 +32,9 @@ jobs:
       - run: python -m pytest
       - name: Diagnosis quality gate
         run: python -m diagnosis.evals
+      - name: Model comparison from recordings       # no key here: a missing recording is a failure
+        if: hashFiles('evals/heldout/*.json', 'evals/recordings/*.json') != ''
+        run: python evals/check_heldout.py && python -m diagnosis.model_eval --control gpt-5.4-mini --challenger gpt-6-luna
   telemetry:                            # the tests that skip without real servers; here a skip is a failure
     runs-on: ubuntu-24.04
     services:

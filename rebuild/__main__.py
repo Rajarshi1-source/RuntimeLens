@@ -22,7 +22,8 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 RUNS = ROOT / "rebuild" / "runs"
 KIT = ROOT / ".claude/skills/RuntimeLens_starter_code.md"
 ENGINE, CAPTURE, STORE, E2E = (f"tests/test_{n}.py" for n in ("engine", "capture_and_spec", "control_plane", "end_to_end"))
-V021, V022, DRILLS, POLLING = (f"tests/test_{n}.py" for n in ("regressions_v021", "regressions_v022", "failure_drills", "adaptive_polling"))
+V021, V022, DRILLS, POLLING, QUOTA = (f"tests/test_{n}.py" for n in (
+    "regressions_v021", "regressions_v022", "failure_drills", "adaptive_polling", "tenant_quota"))
 
 # names: what `start` blanks. None means the whole file. kit: the part to type first.
 STEPS = {
@@ -50,11 +51,12 @@ STEPS = {
                     "tests/test_slo_metrics.py::test_a_worker_says_armed_at_once"] + [
                     f"{DRILLS}::{t}" for t in ("test_a_fleet_returns_spread_out_and_inside_its_lease",
                     "test_backoff_stays_long_once_the_lease_is_gone", "test_hung_uploads_do_not_starve_sync")]),
+    "3.8": dict(file="control_plane/store.py", names=["Store._check_quota"], tests=[QUOTA], db=True),
     "engine": dict(file="runtimelens/engine.py", names=None, tests=[ENGINE], hide="Probe",
                    note="A test replaces runtimelens.engine.snapshot, so import snapshot from .capture by name."),
     "capture": dict(file="runtimelens/capture.py", names=None, tests=[CAPTURE, V022], db=True),
     "spec": dict(file="runtimelens/spec.py", names=None, tests=[CAPTURE, STORE], db=True),
-    "all": dict(file=None, names=[], tests=[ENGINE, CAPTURE, STORE, V021, V022, POLLING], db=True),
+    "all": dict(file=None, names=[], tests=[ENGINE, CAPTURE, STORE, V021, V022, POLLING, QUOTA], db=True),
 }
 # What to break, the test that must notice, and one that must still pass: a syntax error is not a finding.
 BREAKS = {
@@ -69,8 +71,11 @@ BREAKS = {
     "3.5": ("SELECT, then UPDATE", f"{STORE}::test_100_workers_race_for_3_slots", f"{STORE}::test_evidence_needs_a_matching_permit"),
     "3.6": ("raise after the slot was granted", f"{E2E}::test_first_occurrence_is_captured_on_any_worker",
             f"{E2E}::test_revoke_and_kill_switch"),
-    "3.7": ("go idle as soon as nothing is armed", f"{POLLING}::test_a_finished_probe_is_reported_at_the_fast_pace",
+    # Not the test for a finished probe: since v0.2.7 REPORT_S covers for that part of the pace, so it stays green.
+    "3.7": ("go idle as soon as nothing is armed", f"{POLLING}::test_a_waiting_probe_is_not_idle",
             f"{POLLING}::test_idle_interval_never_outlasts_the_lease"),
+    "3.8": ("remove the lock", f"{QUOTA}::test_a_second_proposal_waits_until_the_first_is_committed",
+            f"{QUOTA}::test_finished_probes_free_the_quota"),
 }
 
 

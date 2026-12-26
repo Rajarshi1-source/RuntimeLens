@@ -1,6 +1,6 @@
 # Rebuild the core
 
-Phase 3 of the [detailed plan](../RuntimeLens_Detailed_Implementation_Plan.md). The code already works. The aim is that **you** can write `engine.py`, `capture.py`, `spec.py` and `grant_slot` from a blank file and defend every line. If you cannot, leave that part off your résumé (Rev 2, section 20.2).
+Phase 3 of the [detailed plan](../RuntimeLens_Detailed_Implementation_Plan.md). The code already works. The aim is that **you** can write `engine.py`, `capture.py`, `spec.py`, `grant_slot` and the quota check from a blank file and defend every line. If you cannot, leave that part off your résumé (Rev 2, section 20.2).
 
 **Rule for Claude and other assistants:** on a `rebuild/*` branch, do not write or paste any part of the answer. Ask questions, explain a concept with a different example, point at the failing assertion, and review finished code.
 
@@ -48,9 +48,10 @@ Stuck for more than 30 minutes? Read one failing assertion and its test, not the
 | 3.4 | Hashing, signing and verifying in `spec.py` | Let the server change `hit_cap` | Which attack do role checks miss? Why must both sides serialise in exactly the same way? What can a hostile server still do? |
 | 3.5 | `grant_slot` in `schema.sql` | `SELECT`, then `UPDATE` | Why is READ COMMITTED enough here, and not for a quota? What does the second transaction see after it stops waiting? With the guard gone, what still holds the cap at three, and why is that not good enough? |
 | 3.6 | `_commit` in `agent.py` | Raise after the slot was granted | Why is a burned slot never returned? Why must a retry reuse the event id? What else has to happen between two slow attempts? What does the customer notice? |
-| 3.7 | `_pace` and `_sync_if_due` in `agent.py` | Go idle as soon as nothing is armed | Which three things make a worker busy? What does an operator see if you forget the third? Why is the pace worked out after the poll and not before? Why is the wait capped at half the lease, and why is that still not enough? What did polling less often cost? |
+| 3.7 | `_pace` and `_sync_if_due` in `agent.py` | Go idle as soon as nothing is armed | Which three things make a worker busy? What goes wrong if you forget the second? If you forget the third, which line still covers for it, and when does it not? Why is the pace worked out after the poll and not before? Why is the wait capped at half the lease, and why is that still not enough? What did polling less often cost? |
+| 3.8 | `_check_quota` in `store.py` | Remove the lock | Why does the row lock that protects a slot not protect a count? Why does the lock have to outlive the function that takes it? Why count by `expires_at` and not only by `state`? Which row says when to come back? |
 
-3.4, 3.5 and 3.6 need PostgreSQL. 3.7 has no starter kit part: write it from ADR-001 in Rev 2, section 11.2.
+3.4, 3.5, 3.6 and 3.8 need PostgreSQL. 3.7 and 3.8 have no starter kit part: write 3.7 from ADR-001 in Rev 2, section 11.2, and 3.8 from the contract in Phase 6, section 6.1 of the detailed plan.
 
 ## Then from a blank file
 
@@ -63,7 +64,7 @@ python -m rebuild check all
 ## Done when
 
 - [ ] `check all` passes, so `rebuild/runs/all-passed.txt` exists.
-- [ ] All eight `*-broken.txt` files are saved, and you can explain each one.
+- [ ] All nine `*-broken.txt` files are saved, and you can explain each one.
 - [ ] You can draw 3.2 and 3.5 on a whiteboard without notes, with someone asking "what if" questions.
 
 Your branch does not have to be merged. The proof is that you can do it, and the saved runs.

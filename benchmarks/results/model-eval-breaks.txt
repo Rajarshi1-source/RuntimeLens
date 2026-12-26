@@ -1,0 +1,42 @@
+Can the Phase 8 tests fail? 37 breaks, planted one at a time in a copy of v0.2.8. CPython 3.14.11, PostgreSQL 18.7.
+At first five were not caught. The tests were too weak there and were corrected. This is the run after that.
+Break 3.8: the older race test passed without the lock in this run, and failed in most others. The new test does not depend on luck.
+Columns: break | result | tests that failed
+
+3.7: a waiting probe counts as idle | 1 failed, 8 passed | test_a_waiting_probe_is_not_idle 
+3.7: idle as soon as nothing is armed | 1 failed, 8 passed | test_a_waiting_probe_is_not_idle 
+3.8: quota without its lock | 1 failed, 8 passed | test_a_second_proposal_waits_until_the_first_is_committed 
+CI gate off when incidents are deleted | 1 failed, 78 passed | test_ci_compares_from_recordings_and_holds_no_key 
+a lucky guess on a hidden cause is right | 1 failed, 78 passed | test_naming_a_cause_is_wrong_when_nobody_can_know_it 
+a missing recording exits 1 as if refused | 1 failed, 78 passed | test_a_missing_recording_fails_without_a_key 
+a refusal still exits 0 | 1 failed, 78 passed | test_gate_exit_codes 
+a refused answer is clean | 1 failed, 78 passed | test_two_clean_weeks_are_needed 
+a secret in a recording passes | 1 failed, 78 passed | test_recording_from_the_command_line 
+an empty key is sent | 1 failed, 78 passed | test_a_local_model_needs_no_key[-None] 
+checker accepts an unfair case | 1 failed, 78 passed | test_an_unfair_or_broken_case_is_named[change16-policy hides] 
+checker accepts none unanswerable | 1 failed, 78 passed | test_the_checker_wants_thirty_and_a_third_unanswerable 
+checker accepts too few | 1 failed, 78 passed | test_the_checker_wants_thirty_and_a_third_unanswerable 
+damaged recording becomes a bad answer | 4 failed, 75 passed | test_a_damaged_recording_is_missing_not_malformed[] test_a_damaged_recording_is_missing_not_malformed[{"answer] test_a_damaged_recording_is_missing_not_malformed[[]] test_a_damaged_recording_is_missing_not_malformed[{}] 
+deep nesting crashes the fallback | 2 failed, 77 passed | test_a_bad_answer_is_logged_as_a_fallback[deep nesting] test_no_answer_of_a_model_can_crash_the_fallback[deep nesting] 
+empty choices crash the fallback | 2 failed, 77 passed | test_a_bad_answer_is_logged_as_a_fallback[no choices] test_no_answer_of_a_model_can_crash_the_fallback[no choices] 
+fallback rate is not watched | 1 failed, 78 passed | test_a_doubled_fallback_rate_is_named 
+fields outside the policy are accepted | 1 failed, 78 passed | test_asking_outside_the_policy_is_counted_and_refused 
+higher exposure is accepted | 1 failed, 78 passed | test_replacement_rule 
+incidents read in the local encoding | 1 failed, 78 passed | test_incidents_in_any_language_give_the_same_key 
+judge sees fields nobody captured | 1 failed, 78 passed | test_the_judge_sees_only_what_was_captured 
+key ignores the model | 5 failed, 74 passed | test_replay_matches_recording_and_never_calls_out test_gate_exit_codes test_asking_outside_the_policy_is_counted_and_refused test_runs_that_disagree_are_counted test_recording_from_the_command_line 
+key ignores the run | 3 failed, 76 passed | test_recording_again_asks_only_for_what_is_missing test_runs_that_disagree_are_counted test_recording_from_the_command_line 
+look-alikes are ignored | 4 failed, 75 passed | test_scoring[{"hypotheses": [{"id": "h0", "claim": "", "tests": ["discount > rule_cap"]}]}-wrong_cause] test_gate_exit_codes test_runs_that_disagree_are_counted test_the_example_in_the_brief_is_valid_and_can_be_solved 
+missing recording becomes a bad answer | 6 failed, 73 passed | test_replay_matches_recording_and_never_calls_out test_a_damaged_recording_is_missing_not_malformed[] test_a_damaged_recording_is_missing_not_malformed[{"answer] test_a_damaged_recording_is_missing_not_malformed[[]] test_a_damaged_recording_is_missing_not_malformed[{}] test_a_missing_recording_fails_without_a_key 
+more wrong causes are accepted | 1 failed, 78 passed | test_replacement_rule 
+no incidents is a success | 1 failed, 78 passed | test_gate_exit_codes 
+part of the token bill is shown as all | 1 failed, 78 passed | test_a_bill_with_a_gap_is_not_shown 
+provider failure becomes a bad answer | 4 failed, 75 passed | test_a_provider_failure_is_not_a_bad_answer[error0] test_a_provider_failure_is_not_a_bad_answer[error1] test_a_provider_failure_is_not_a_bad_answer[error2] test_recording_again_asks_only_for_what_is_missing 
+ready after one day | 1 failed, 78 passed | test_two_clean_weeks_are_needed 
+saved answers are bought again | 2 failed, 77 passed | test_recording_again_asks_only_for_what_is_missing test_a_bill_with_a_gap_is_not_shown 
+shadow answer is shown | 1 failed, 78 passed | test_propose_files_the_same_probe_with_and_without_shadow 
+shadow failure stops the CLI | 1 failed, 78 passed | test_a_failure_to_log_never_stops_the_investigation 
+shadow forgets what the rules chose | 1 failed, 78 passed | test_both_answers_are_logged_side_by_side 
+shadow without being asked | 1 failed, 78 passed | test_propose_files_the_same_probe_with_and_without_shadow 
+symptom counts as a cause | 5 failed, 74 passed | test_scoring[{"hypotheses": [{"id": "h0", "claim": "", "tests": ["discount > rule_cap"]}]}-wrong_cause] test_gate_exit_codes test_the_judge_sees_only_what_was_captured test_runs_that_disagree_are_counted test_the_example_in_the_brief_is_valid_and_can_be_solved 
+tokens are not kept | 3 failed, 76 passed, 1 warning | test_recording_from_the_command_line test_a_local_model_needs_no_key[-None] test_a_local_model_needs_no_key[k1-Bearer k1] 

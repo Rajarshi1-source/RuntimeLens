@@ -1,9 +1,11 @@
+import http.server
 import json
+import threading
 
 import pytest
 
 from diagnosis.evals import run
-from diagnosis.llm import draft
+from diagnosis.llm import OpenAICompatible, draft
 from diagnosis.planner import BadHypothesis, judge, parse, plan
 
 PACK = json.load(open("diagnosis/checkout_pack.json"))
@@ -60,6 +62,43 @@ def test_model_output_is_validated_and_falls_back():
     assert draft(Fake(good), "src", "log", list(ALLOWED), [])["origin"].startswith("model/")
     for bad in ("not json", '{"hypotheses": []}', '{"hypotheses":[{"id":"x","claim":"","tests":["open(\'/etc\')==1"]}]}'):
         assert draft(Fake(bad), "src", "log", list(ALLOWED), PACK)["origin"] == "rules"
+
+
+@pytest.mark.parametrize("answer", [IndexError("choices is empty"), "[" * 200_000], ids=["no choices", "deep nesting"])
+def test_no_answer_of_a_model_can_crash_the_fallback(answer):
+    class Fake:
+        def complete(self, system, user):
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
+    assert draft(Fake(), "src", "log", list(ALLOWED), PACK)["hypotheses"] == PACK
+
+
+@pytest.mark.parametrize("key,header", [("", None), ("k1", "Bearer k1")])
+def test_a_local_model_needs_no_key(monkeypatch, key, header):
+    """Over a real socket: "Bearer " with nothing after it never leaves the client, and looked like a bad model."""
+    seen = []
+
+    class Provider(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            seen.append(self.headers["Authorization"])
+            self.rfile.read(int(self.headers["Content-Length"]))
+            body = json.dumps({"choices": [{"message": {"content": json.dumps({"hypotheses": PACK})}}], "usage": {"prompt_tokens": 9}})
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(body.encode())
+
+        def log_message(self, *_):
+            pass
+    with http.server.HTTPServer(("127.0.0.1", 0), Provider) as server:
+        threading.Thread(target=server.handle_request, daemon=True).start()
+        monkeypatch.setenv("RL_LLM_BASE_URL", f"http://127.0.0.1:{server.server_port}/")
+        monkeypatch.setenv("RL_LLM_MODEL", "local")
+        monkeypatch.setenv("RL_LLM_API_KEY", key)
+        writer = OpenAICompatible()
+        result = draft(writer, "src", "log", list(ALLOWED), [])
+    assert result["origin"].startswith("model/"), result
+    assert seen == [header] and writer.usage == {"prompt_tokens": 9}
 
 
 def test_eval_gate():

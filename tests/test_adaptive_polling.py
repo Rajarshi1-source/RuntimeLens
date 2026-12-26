@@ -1,4 +1,4 @@
-"""ADR-001. The first three tests are the acceptance tests from the starter kit, unchanged."""
+"""ADR-001. The first three tests are the acceptance tests from the starter kit. Only `gaps` became stricter."""
 import time
 import uuid
 
@@ -21,6 +21,7 @@ class Plane:
         return 200, {"probes": list(self.offers)}
 
     def gaps(self, last):
+        wait_for(lambda: len(self.calls) > last, 5)    # too few polls would look like short gaps
         recent = self.calls[-last - 1:]
         return [b - a for a, b in zip(recent, recent[1:])]
 

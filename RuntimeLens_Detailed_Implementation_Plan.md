@@ -18,7 +18,8 @@ This plan implements [`RuntimeLens_Implementation_Plan_REV2.md`](RuntimeLens_Imp
 - **The MVP inside the zips is real and works.** v0.2 with the v0.2.1 fixes passes its suite on CPython 3.12, 3.13 and 3.14 with PostgreSQL 18.7. Docker Compose, which Rev 2 lists as never run, built and passed the demo.
 - **15 further defects were found.** All are reproduced or shown directly in the files. Two are urgent: a large string in a captured local stalls the customer's request, and `export-test` can run captured text as code on the reviewer's laptop.
 - **All 15 are fixed**: 13 in v0.2.2 ([`docs/FIXES-v0.2.2.md`](docs/FIXES-v0.2.2.md)), D-12 in Phase 0 and D-11 in Phase 2. Phase 2 found and fixed one more, D-16 ([`docs/FIXES-v0.2.3.md`](docs/FIXES-v0.2.3.md)), and Phase 4 five more, D-17 to D-21 ([`docs/FIXES-v0.2.4.md`](docs/FIXES-v0.2.4.md)).
-- **Not built yet:** model evaluation, OIDC for people and mutual TLS.
+- **Not built yet:** OIDC for people and mutual TLS.
+- **Not decided yet:** the default model. The comparison is built, but needs incidents by another person and paid recordings (Phase 8).
 
 **Do these first, in this order:** Phase 0, Phase 1, Phase 2. Together they turn the zips into a public-ready repository with a CI badge. Everything after that can be reordered within the dependencies in [section 6](#6-phase-map).
 
@@ -79,7 +80,7 @@ Run in containers built from the pinned images, `python:3.14.11-slim` and `postg
 | Alerts | 15 | Tested | Phase 7, done. The two burn-rate alerts fired only in rule tests |
 | Grafana dashboard | 15 | Tested | Phase 7, done |
 | Diagnosis gate | 16.4 | Tested | None |
-| Model comparison harness | 16 | Tested in the skill, not in the repository | Phase 8 |
+| Model comparison harness, shadow mode | 16 | Tested with a stand-in model | Phase 8: incidents, recordings, two weeks of shadow |
 | Compose, base profile | 17.1 | Ran once | Run it in CI |
 | Compose, `observe` profile | 17.1 | Written | Phase 2 |
 | Kubernetes manifests | 17.2 | Written | D-10, D-11, Phase 2 |
@@ -605,9 +606,35 @@ Keep `Principal` as the only thing handlers see. The static-token path stays for
 
 **Goal.** Decide on a default model with evidence.
 
+**Status: tools built on 26 December 2026 as v0.2.8. The goal is not reached: no live model was called.** Details: [FIXES-v0.2.8.md](docs/FIXES-v0.2.8.md), instructions: [evals/README.md](evals/README.md).
+
+| Task | Status | Who is next |
+| --- | --- | --- |
+| 8.1 harness, 8.4 gate | Tested. A planted bad challenger exits 1, a missing recording exits 2, no key is set | |
+| 8.2 incidents | Designed. The [brief](evals/INCIDENT_AUTHOR_BRIEF.md) and the format checker are ready | **Another person**, not an AI: it may be the model under test |
+| 8.3 record, 8.5 compare | Designed. Commands are ready | **You**, with your key |
+| 8.6 shadow | The tool is Tested, the two weeks are Designed | **You**, after 8.5 |
+
+The harness from the skill did not pass as it was. It counted a provider outage as a bad answer, could not see switching rule 3, and lacked the latency and cost that §16.4 asks for. The real run also showed that the adapter could never talk to a model without a key.
+
+**Before recording,** decide on two limits of the hypothesis language: `x == None` and negative constants are refused, and one such test makes the whole answer invalid. Fix weakness 4 below first, or `order.total == None` would be true when only `order` is missing.
+
+**Weaknesses found in the core, not fixed here.** A second write-up of the core reported eight. All were reproduced on v0.2.7, where 12 of its 15 test cases fail. They belong in a pull request of their own.
+
+| # | Weakness |
+| --- | --- |
+| 1 | Capture can run a metaclass `__getattr__`, which is application code, on the customer's thread |
+| 2 | Hashing a `Decimal` sets flags in the service's own decimal context |
+| 3 | The same call rounds to the service's precision, so two different amounts can hash the same and the true cause is refuted |
+| 4 | `order.total` is reported as `None` when `order` is `None`. That can support a wrong cause |
+| 5 | A card number stored as a float, or as a `Decimal` with cents, is not withheld |
+| 6 | Hashes include the type, so 5 and `Decimal("5.00")` differ |
+| 7 | Two functions with equal code in two files count as one target |
+| 8 | One event asked for twice at the same moment gives a 500 |
+
 | # | Task | Detail |
 | --- | --- | --- |
-| 8.1 | Add the harness | Copy `diagnosis/model_eval.py` and `tests/test_model_eval.py` from the eval skill. They pass as they are |
+| 8.1 | Add the harness | Copy `diagnosis/model_eval.py` and `tests/test_model_eval.py` from the eval skill. Done, with the changes above |
 | 8.2 | **Held-out incidents** | At least 30 in `evals/heldout/`, a third unanswerable, each with look-alikes. **Written by someone who has not read the prompt** |
 | 8.3 | Record | Three runs per model. It costs money, so read a few recordings and scan them for secrets before committing |
 | 8.4 | Gate | Replay recordings in CI without an API key. A missing recording is a failure |
@@ -691,7 +718,7 @@ D-06 raised the bar: a model that writes `1 == 1` now fails validation and falls
 | --- | --- | --- |
 | 1 | PostgreSQL 18, and no cache or broker | Settled in §8 and §9. Reopen only at the measured trigger |
 | 2 | Escrow before disclosure, signed approvals, no approve tool | Settled |
-| 3 | Default model | **Open, yours.** §16.1 recommends trying `gpt-6-luna` first and comparing it with `gpt-5.4-mini`. Until Phase 8 has data, `gpt-5.4-mini` stays the control and nothing switches |
+| 3 | Default model | **Open, yours.** §16.1 recommends trying `gpt-6-luna` first and comparing it with `gpt-5.4-mini`. Until Phase 8 has data, `gpt-5.4-mini` stays the control and nothing switches. The tools for the comparison are ready since v0.2.8 |
 | 4 | Idle poll interval, 4 s or 5 s | **4 s**, as recommended. See [ADR-001](docs/ADR-001-adaptive-polling.md) |
 | 5 | First lab shortcut to remove | **Workload identity**, as recommended. Built in v0.2.6 |
 | 6 | When to make the repository public | **Settled.** Public since 25 December 2026. The whole history, zips included, was scanned: no keys or tokens |
@@ -725,6 +752,7 @@ Rev 2 has **not** been edited. These lines are out of date or contradicted by a 
 | 17.2 | No Kubernetes API access | One exception: the control plane may create TokenReviews, nothing else | Phase 6 |
 | 22 | No tenant quota | 20 open probes per tenant, 30 proposals per requester and hour | Phase 6 |
 | 17.1, 17.3 | Compose and the pipeline are Written, never run | Tested | Phase 2 |
+| 16.4, 16.5 | The model evaluation and shadow mode are described only | Tools Tested with a stand-in model, see `evals/README.md`. No result for any real model yet | Phase 8 |
 | 17.2 | No Prometheus in Kubernetes | `deploy/k8s-observe`, and the release is the image id | Phase 2 |
 | 18 | psycopg 3.3.10 current; 3.14.11, Grafana and kind not run | 3.3.11 available; all three ran | Phase 2 |
 | 19 | 66 tests | 107 passed and 2 skipped on 3.14 | Phase 1 |

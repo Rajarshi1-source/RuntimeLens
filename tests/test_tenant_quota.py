@@ -43,6 +43,42 @@ def test_twenty_at_once_against_a_limit_of_five(plane):
     assert all("retry-after" in r.headers for r in replies if r.status_code == 429)
 
 
+def test_a_second_proposal_waits_until_the_first_is_committed(lab):
+    """The race above needs luck: without the lock it still passes now and then. This one does not."""
+    from control_plane.store import QuotaExceeded, Store
+    from runtimelens.spec import spec_hash
+    store, inserted, commit, answers = Store(APP_DSN, max_open=1), threading.Event(), threading.Event(), []
+    store.open()
+
+    def file():
+        spec = lab.spec()
+        try:
+            store.create(lab.tenant, spec, spec_hash(spec))
+            answers.append("filed")
+        except QuotaExceeded:
+            answers.append("refused")
+
+    def pause(*_, **__):                               # create() writes the audit entry last, before the commit
+        if not inserted.is_set():
+            inserted.set()
+            commit.wait(5)
+    store.audit = pause
+    first, second = threading.Thread(target=file), threading.Thread(target=file)
+    try:
+        first.start()
+        assert inserted.wait(5)
+        second.start()
+        second.join(0.3)
+        assert answers == []                           # the second one may not count yet
+        commit.set()
+        first.join(5)
+        second.join(5)
+        assert sorted(answers) == ["filed", "refused"]
+    finally:
+        commit.set()
+        store.close()
+
+
 def test_finished_probes_free_the_quota(plane, lab):
     made = [plane().json()["probe_id"] for _ in range(5)]
     assert plane().status_code == 429

@@ -1,0 +1,19 @@
+Three parts, run at the same time.
+
+Python 3.13.18
+................                                                         [100%]
+16 passed in 60.83s (0:01:00)
+
+Python 3.13.18
+........s.ss...........................s                                 [100%]
+=========================== short test summary info ============================
+SKIPPED [1] tests/test_end_to_end.py:231: PEP 768 needs Python 3.14
+SKIPPED [2] tests/test_end_to_end.py:304: no Prometheus binary
+SKIPPED [1] tests/test_correlation.py:18: telemetry stack not running
+36 passed, 4 skipped in 102.40s (0:01:42)
+
+Python 3.13.18
+........................................................................ [ 33%]
+........................................................................ [ 66%]
+.......................................................................  [100%]
+215 passed in 79.98s (0:01:19)
