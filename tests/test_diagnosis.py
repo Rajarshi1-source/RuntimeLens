@@ -45,10 +45,32 @@ def test_abstains():
 
 
 @pytest.mark.parametrize("evil", ["__import__('os').system('id') == 0", "a[0] == 1", "(lambda: 1)() == 1", "a", "",
-                                  "f'{a}' == 1", "a if b else c", "a ** 99999 == 1", "a < b < c"])
+                                  "f'{a}' == 1", "a if b else c", "a ** 99999 == 1", "a < b < c",
+                                  "a < None", "a >= None", "a + None == 1", "None", "None == None", "-5 == None", "a is None",
+                                  "a == b == None", "-a == 5", "--5 == a", "-'x' == a", "-True == a", "+5 == a", "~5 == a", "-(a + 1) == 2"])
 def test_expressions_are_data_not_code(evil):
     with pytest.raises(BadHypothesis):
         parse(evil)
+
+
+@pytest.mark.parametrize("test,value,status", [
+    ("x == None", None, "supported"), ("None == x", None, "supported"), ("x != None", 5, "supported"),
+    ("x == None", 5, "none_fit"), ("x != None", None, "none_fit"),
+    *(("x == None", other, "none_fit") for other in (0, False, "", "None", "NaN", {"decimal": "0"})),
+    ("x == None", {"withheld": "not_present"}, "insufficient"), ("x != None", {"withheld": "not_present"}, "insufficient"),
+    ("x == None", {"hash": "aa"}, "insufficient"), ("x != None", {"hash": "aa"}, "insufficient"),
+    ("x == -5", -5, "supported"), ("x == -5", 5, "none_fit"), ("x == -5", {"decimal": "-5.00"}, "supported"),
+    ("x < -0.5", -0.6, "supported"), ("x < -0.5", {"decimal": "-0.50"}, "none_fit"), ("x == -0.5", {"decimal": "-0.5"}, "supported"),
+    ("x * -2 > 9", -5, "supported"), ("x == None or x < -1", -2, "supported"), ("x == -5", None, "none_fit"), ("x < -5", None, "insufficient")])
+def test_none_and_negative_constants(test, value, status):
+    """A missing value is a cause of its own. A gap is not: we did not see a None, we saw nothing."""
+    assert judge([{"id": "h", "claim": "", "tests": [test]}], row(x=value))["status"] == status
+    assert judge([{"id": "h", "claim": "", "tests": [test]}], [{"event_id": "e", "payload": {}}])["status"] == "insufficient"
+
+
+def test_none_needs_the_field_it_is_compared_with():
+    assert plan([{"id": "a", "claim": "", "tests": ["user.tier == None and discount > -1"]}], ALLOWED)["fields"] == ["discount", "user.tier"]
+    assert plan([{"id": "a", "claim": "", "tests": ["secret == None"]}], ALLOWED)["blocked"] == ["a"]
 
 
 def test_model_output_is_validated_and_falls_back():
@@ -60,6 +82,8 @@ def test_model_output_is_validated_and_falls_back():
             return self.reply
     good = json.dumps({"hypotheses": PACK})
     assert draft(Fake(good), "src", "log", list(ALLOWED), [])["origin"].startswith("model/")
+    gaps = json.dumps({"hypotheses": [{"id": "no_total", "claim": "", "tests": ["order.total == None"]}, {"id": "refund", "claim": "", "tests": ["discount < -1"]}]})
+    assert draft(Fake(gaps), "src", "log", list(ALLOWED), [])["origin"].startswith("model/")      # the prompt allows constants
     for bad in ("not json", '{"hypotheses": []}', '{"hypotheses":[{"id":"x","claim":"","tests":["open(\'/etc\')==1"]}]}'):
         assert draft(Fake(bad), "src", "log", list(ALLOWED), PACK)["origin"] == "rules"
 

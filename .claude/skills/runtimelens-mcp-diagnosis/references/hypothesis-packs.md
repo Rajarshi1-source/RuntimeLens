@@ -30,6 +30,7 @@ A pack is a reviewed JSON list for one kind of failure. It is the fallback when 
 | Duplicate charge | Key reused with another body | `stored_key == request_key and stored_body_hash != request_body_hash` | Hash all four |
 | Missing row | Read from a lagging replica | `replica_lsn < required_lsn` | Two integers |
 | Wrong page size | Flag read as text | `page_size == "20"` | One field |
+| Order without a price | Price service gave no answer | `price == None` | One field, not hashed: a hash cannot be compared with `None` |
 
 Fields such as `token_aud` must already be local variables. RuntimeLens does not compute them.
 

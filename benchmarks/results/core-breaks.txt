@@ -37,3 +37,18 @@ The rebuild workbench on the new grant_slot, step 3.5, CPython 3.12.16, in a thr
 blanked: 9 failed, 12 passed. The original put back: refused. A changed version: 21 passed. The same version without the lock: 2 failed.
 
 v0.2.8 on a version 2 database after 003_grant_slot.sql (control plane, quota and end-to-end tests), CPython 3.12.16: 36 passed, 3 skipped.
+
+None and negative constants in hypotheses, 27 December 2026: 11 breaks in diagnosis/planner.py. CPython 3.14.11, tests/test_diagnosis.py and tests/test_model_eval.py.
+
+None next to any comparison | 2 failed, 86 passed | test_expressions_are_data_not_code x2
+None anywhere, also in arithmetic | 3 failed, 85 passed | test_expressions_are_data_not_code x3
+None refused again | 18 failed, 70 passed | test_none_and_negative_constants x16 test_none_needs_the_field_it_is_compared_with test_model_output_is_validated_and_falls_back
+minus before anything | 3 failed, 85 passed | test_expressions_are_data_not_code x3
+minus before True | 1 failed, 87 passed | test_expressions_are_data_not_code
+any sign counts as minus | 2 failed, 86 passed | test_expressions_are_data_not_code x2
+the minus is lost | 6 failed, 82 passed | test_none_and_negative_constants x6
+negative constants refused again | 12 failed, 76 passed | test_none_and_negative_constants x10 test_none_needs_the_field_it_is_compared_with test_model_output_is_validated_and_falls_back
+a gap counts as None | 24 failed, 64 passed | test_abstains test_none_and_negative_constants x21 test_asking_outside_the_policy_is_counted_and_refused test_the_judge_sees_only_what_was_captured
+a withheld value counts as None | 3 failed, 85 passed | test_abstains test_none_and_negative_constants x2
+a hash is compared with None | 2 failed, 86 passed | test_none_and_negative_constants x2
+nothing undone | 88 passed |

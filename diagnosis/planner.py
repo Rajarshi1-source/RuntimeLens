@@ -18,12 +18,15 @@ class BadHypothesis(ValueError):
     pass
 
 
+ALLOWED = "only field names, constants, + - *, comparisons, and/or are allowed, and None only next to == or !="
+
+
 def _path(node) -> str:
     if isinstance(node, ast.Name):
         return node.id
     if isinstance(node, ast.Attribute):
         return f"{_path(node.value)}.{node.attr}"
-    raise BadHypothesis("only field names, constants, + - *, comparisons, and/or are allowed")
+    raise BadHypothesis(ALLOWED)
 
 
 def parse(test: str) -> ast.expr:
@@ -39,15 +42,24 @@ def parse(test: str) -> ast.expr:
     return tree
 
 
+def _negative(node) -> bool:
+    """-5, which Python parses as a minus and a 5. A minus before anything else stays refused."""
+    return (isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.USub) and isinstance(node.operand, ast.Constant)
+            and type(node.operand.value) in (int, float))
+
+
 def fields_of(node) -> frozenset:
     if isinstance(node, (ast.Name, ast.Attribute)):
         return frozenset({_path(node)})
-    if isinstance(node, ast.Constant) and type(node.value) in (int, float, str, bool):
+    if isinstance(node, ast.Constant) and type(node.value) in (int, float, str, bool) or _negative(node):
         return frozenset()
     if isinstance(node, ast.BinOp) and type(node.op) in MATH:
         return fields_of(node.left) | fields_of(node.right)
     if isinstance(node, ast.Compare) and len(node.ops) == 1 and type(node.ops[0]) in OPS:
-        used = fields_of(node.left) | fields_of(node.comparators[0])
+        sides = [node.left, node.comparators[0]]
+        if type(node.ops[0]) in (ast.Eq, ast.NotEq):   # None has no order and no arithmetic
+            sides = [s for s in sides if not (isinstance(s, ast.Constant) and s.value is None)]
+        used = frozenset().union(*map(fields_of, sides))
         if not used:
             raise BadHypothesis("a comparison must use at least one field")      # 1 == 1 fits everything
         return used
@@ -55,13 +67,15 @@ def fields_of(node) -> frozenset:
         if not all(isinstance(v, (ast.Compare, ast.BoolOp)) for v in node.values):
             raise BadHypothesis("and/or join comparisons: write flag == True, not a bare name")
         return frozenset().union(*map(fields_of, node.values))
-    raise BadHypothesis("only field names, constants, + - *, comparisons, and/or are allowed")
+    raise BadHypothesis(ALLOWED)
 
 
 def evaluate(node, values: dict):
     """Three-valued logic: a missing or withheld field yields UNKNOWN, never a guess."""
     if isinstance(node, ast.Constant):
         return node.value
+    if isinstance(node, ast.UnaryOp):                  # fields_of lets only a negative number through
+        return -node.operand.value
     if isinstance(node, (ast.Name, ast.Attribute)):
         value = values.get(_path(node), UNKNOWN)
         if isinstance(value, dict) and "decimal" in value:

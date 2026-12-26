@@ -617,7 +617,7 @@ Keep `Principal` as the only thing handlers see. The static-token path stays for
 
 The harness from the skill did not pass as it was. It counted a provider outage as a bad answer, could not see switching rule 3, and lacked the latency and cost that §16.4 asks for. The real run also showed that the adapter could never talk to a model without a key.
 
-**Before recording,** decide on two limits of the hypothesis language: `x == None` and negative constants are refused, and one such test makes the whole answer invalid. Weakness 4 is fixed, so `order.total == None` would no longer be true when only `order` is missing. **Open, yours:** the proposal is to accept both, narrowly. Options and what the judge would answer: [FIXES-v0.2.9.md](docs/FIXES-v0.2.9.md).
+**The hypothesis language is settled, so recording can start.** Since v0.2.9 it accepts `x == None` and negative constants. Before that, one such test made a whole answer invalid. Because weakness 4 is fixed, `order.total == None` is not true when only `order` is missing. Details: [FIXES-v0.2.9.md](docs/FIXES-v0.2.9.md).
 
 **Weaknesses found in the core, fixed in v0.2.9.** A second write-up of the core reported eight. All were reproduced on v0.2.7, where 12 of its 15 test cases fail. **Tested** since 26 December 2026, each with a test that fails without its fix: [FIXES-v0.2.9.md](docs/FIXES-v0.2.9.md).
 
@@ -724,7 +724,7 @@ D-06 raised the bar: a model that writes `1 == 1` now fails validation and falls
 | 6 | When to make the repository public | **Settled.** Public since 25 December 2026. The whole history, zips included, was scanned: no keys or tokens |
 | 7 | Archive Rev 1 and the zips, or delete them | Recommended: archive. They show how the design changed |
 | 8 | How long to keep history | **Open, yours.** Suggested: 90 days for probes, permits and answers, one year for the audit chain. Nothing is deleted until the owner runs `trim_history` |
-| 9 | `x == None` and negative constants in hypotheses | **Open, yours.** Proposed: accept both, narrowly, before anything is recorded. See [FIXES-v0.2.9.md](docs/FIXES-v0.2.9.md) |
+| 9 | `x == None` and negative constants in hypotheses | **Settled on 27 December 2026: both are accepted,** `None` only next to `==` or `!=`. See [FIXES-v0.2.9.md](docs/FIXES-v0.2.9.md) |
 
 None of these blocks Phases 0 to 2.
 
@@ -739,6 +739,7 @@ Rev 2 has **not** been edited. These lines are out of date or contradicted by a 
 | 1, 18, 19, 20.3 | Compose is Written, checked for valid config only | Base profile ran on 25 December 2026: built, healthy, demo passed | Phase 2 |
 | 2 (row 11), 6.4 | The fingerprint covers bytecode, constants and names | Also nested functions, constant order and line layout, from v0.2.2 (D-05). The `policy.py` comment "a changed body never matches" is only true from then on | Phase 1 |
 | 6.5 | `Decimal` comes out as a scalar | It comes out as `{"decimal": "..."}`. Add the new `withheld` reasons | Phase 1 |
+| 7.3 | The evaluator accepts only names, constants, `+ - *`, comparisons and `and`/`or` | Also a negative number, and `None` next to `==` or `!=` | v0.2.9 |
 | 6.5 | Nothing about gaps in a path, or about hashes of numbers | A path through `None` is `not_present`. Equal numbers have equal hashes, whatever their type | v0.2.9 |
 | 6.8 | SDK is under 800 lines | About 830 lines after hardening | Phase 1 |
 | 4, 15 | Arm and evidence latency are targets without a metric | Measured by `rl_arm_seconds` and `rl_evidence_seconds`, with alerts. Not "met" | Phase 7 |

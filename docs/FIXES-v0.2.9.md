@@ -35,24 +35,18 @@ Hash keys live in one process and end with the probe, so old and new hashes are 
 
 `inspect.getattr_static` itself runs `__eq__`, `__hash__` and `__getattribute__` of a metaclass, if the class of the object that **holds** the attribute has one that defines them. Seen on 3.13 and 3.14. A fix means our own attribute lookup, so it is not part of this change.
 
-## For you to decide: `x == None` and negative constants
+## Hypotheses may use `None` and negative constants
 
-Both are refused today, and one such test makes the whole answer of a model invalid. Nothing was changed in `diagnosis/planner.py`. The options:
+Decided on 27 December 2026, before any answer was recorded. Until then one such test made the whole answer of a model invalid, although the prompt allows "constants". The prompt did not change.
 
-| Option | For | Against |
-| --- | --- | --- |
-| **A. Accept both, narrowly** (recommended) | The prompt already allows "constants", so a model that writes `x == None` follows its instructions. "The value is missing" is a common real cause and cannot be written in any other way | Two more node types to reason about |
-| B. Accept negative constants only | `0 - 5` works already, so this adds no power | Leaves the case that has no other spelling |
-| C. Keep both refused, and say so in the prompt | No change to the judge | The model loses a real cause. The prompt gets a new version |
-
-For A: allow `None` only next to `==` or `!=`, and a minus only directly before a number. Tried in a throwaway copy, with the judge otherwise unchanged:
+- `None` is accepted only next to `==` or `!=`. "The value is missing" is a common real cause, and it had no other spelling.
+- A minus is accepted only directly before a number. `0 - 5` already worked, so this adds no power.
+- `x is None`, `x < None`, `x + None`, `-x`, `--5` and `None == None` are still refused.
 
 | Test | Captured | Verdict |
 | --- | --- | --- |
 | `x == None` | `None` | supported |
-| `x == None` | 5 | none_fit |
-| `x == None` | withheld, `not_present` | insufficient. Before fix 4 this came in as `None` |
+| `x == None` | 5, 0, `False` or empty text | none_fit |
+| `x == None` | withheld, or not captured | insufficient. A gap is not a `None`, see weakness 4 |
 | `x == None` | a hash | insufficient, so a hashed field can never answer it |
 | `x == -5` | `Decimal("-5.00")` | supported |
-
-Decide before recording. A recorded answer is judged again on each replay, so a later change would alter the results.
