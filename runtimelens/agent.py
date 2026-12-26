@@ -115,7 +115,8 @@ class Agent(threading.Thread):
         return {p: s for p, s in states.items() if self.reported.get(p) != s}
 
     def _pace(self) -> float:
-        """ADR-001: poll slowly while there is nothing to do. A waiting probe and an unreported state are work too."""
+        """ADR-001: seconds until the next poll, before backoff and jitter."""
+        # A waiting probe may be armable any moment, and an unreported state would leave `armed` on the operator's screen.
         busy = self.engine.probes or self.waiting or self._news()
         return self.interval_s if busy else self.idle_interval_s
 

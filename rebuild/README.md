@@ -48,8 +48,9 @@ Stuck for more than 30 minutes? Read one failing assertion and its test, not the
 | 3.4 | Hashing, signing and verifying in `spec.py` | Let the server change `hit_cap` | Which attack do role checks miss? Why must both sides serialise in exactly the same way? What can a hostile server still do? |
 | 3.5 | `grant_slot` in `schema.sql` | `SELECT`, then `UPDATE` | Why is READ COMMITTED enough here, and not for a quota? What does the second transaction see after it stops waiting? With the guard gone, what still holds the cap at three, and why is that not good enough? |
 | 3.6 | `_commit` in `agent.py` | Raise after the slot was granted | Why is a burned slot never returned? Why must a retry reuse the event id? What else has to happen between two slow attempts? What does the customer notice? |
+| 3.7 | `_pace` and `_sync_if_due` in `agent.py` | Go idle as soon as nothing is armed | Which three things make a worker busy? What does an operator see if you forget the third? Why is the pace worked out after the poll and not before? Why is the wait capped at half the lease, and why is that still not enough? What did polling less often cost? |
 
-3.4, 3.5 and 3.6 need PostgreSQL.
+3.4, 3.5 and 3.6 need PostgreSQL. 3.7 has no starter kit part: write it from ADR-001 in Rev 2, section 11.2.
 
 ## Then from a blank file
 
@@ -62,7 +63,7 @@ python -m rebuild check all
 ## Done when
 
 - [ ] `check all` passes, so `rebuild/runs/all-passed.txt` exists.
-- [ ] All seven `*-broken.txt` files are saved, and you can explain each one.
+- [ ] All eight `*-broken.txt` files are saved, and you can explain each one.
 - [ ] You can draw 3.2 and 3.5 on a whiteboard without notes, with someone asking "what if" questions.
 
 Your branch does not have to be merged. The proof is that you can do it, and the saved runs.
