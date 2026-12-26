@@ -136,7 +136,8 @@ def test_a_finished_probe_is_forgotten_only_when_its_signature_is_useless(lab, q
     agent._sync()
     agent._sync()
     for ahead in (0, 65):                              # still valid, then expired by less than a clock may jump
-        clock["ahead"] = ahead
+        clock["ahead"], plane.offers = ahead, []
+        agent._sync()                                  # not offered, so only the clock decides whether to forget it
         plane.offers = [item]                          # a hostile control plane offers it again
         agent._sync()
         assert not agent.engine.probes and agent.engine.closed == {probe_id: "withdrawn"}
