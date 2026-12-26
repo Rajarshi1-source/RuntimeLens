@@ -12,7 +12,7 @@ from psycopg.types.json import Jsonb
 from psycopg_pool import ConnectionPool
 
 GENESIS = "0" * 64
-SCHEMA = 2                                             # what this code needs, see control_plane/migrations
+SCHEMA = 3                                             # what this code needs, see control_plane/migrations
 
 
 class Conflict(Exception):

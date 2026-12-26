@@ -1,8 +1,8 @@
--- RuntimeLens schema, version 2. PostgreSQL 18. Run as the owner in an empty database; the service connects as rl_app.
+-- RuntimeLens schema, version 3. PostgreSQL 18. Run as the owner in an empty database; the service connects as rl_app.
 -- An existing database gets the files in control_plane/migrations instead. Both ways must give the same result.
 BEGIN;
 CREATE TABLE schema_version (version int PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now());
-INSERT INTO schema_version VALUES (2);      -- /readyz refuses to serve on an older one, see store.SCHEMA
+INSERT INTO schema_version VALUES (3);      -- /readyz refuses to serve on an older one, see store.SCHEMA
 CREATE TABLE tenant (id text PRIMARY KEY);
 
 CREATE TABLE worker (                       -- last contact from each application process
@@ -106,10 +106,12 @@ BEGIN
 END $$;
 
 -- Atomic slot allocation. The guarded UPDATE serialises competing workers on the probe row, so the
--- cap holds under READ COMMITTED. Retrying the same event returns the same slot.
+-- cap holds under READ COMMITTED. Asking again for the same event, also at the same moment, returns the same slot.
 CREATE FUNCTION grant_slot(t text, p uuid, e uuid, b uuid) RETURNS smallint LANGUAGE plpgsql AS $$
 DECLARE s smallint;
 BEGIN
+  -- One event at a time. The next statement has its own snapshot, so whoever waited here sees the permit.
+  PERFORM pg_advisory_xact_lock(hashtextextended('event:' || t || ':' || e, 0));
   UPDATE probe SET allocated = allocated + 1,
                    state = CASE WHEN allocated + 1 >= hit_cap THEN 'exhausted' ELSE state END
    WHERE tenant_id = t AND id = p AND state = 'active'

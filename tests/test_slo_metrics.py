@@ -13,7 +13,7 @@ import pytest
 from psycopg.conninfo import make_conninfo
 
 from control_plane.slo import SloGuard
-from control_plane.store import Conflict, Store
+from control_plane.store import SCHEMA, Conflict, Store
 from runtimelens.agent import Agent
 from runtimelens.spec import spec_hash, subject_ref
 from tests.conftest import APP_DSN, OWNER_DSN, TARGET, wait_for
@@ -217,23 +217,31 @@ def shape(dsn) -> list:
 
 
 NEW, OLD, EXPAND = "control_plane/schema.sql", "tests/schema_v1.sql", "control_plane/migrations/002_expand.sql"
+MIGRATIONS = sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / "control_plane/migrations").glob("*.sql"))
 OLD_HEARTBEAT = """INSERT INTO worker (tenant_id,boot_id,service,release,python,targets,counters)
                    VALUES ('t',%s,'checkout','v1','3.14','[]','{}')"""
 
 
 @needs_db
-def test_an_upgraded_database_equals_a_new_one():
-    with database(NEW) as new, database(OLD) as old:
+@pytest.mark.parametrize("version", [1, 2])
+def test_an_upgraded_database_equals_a_new_one(version):
+    with database(NEW) as new, database(f"tests/schema_v{version}.sql") as old:
         with psycopg.connect(old[0], autocommit=True) as conn:
             conn.execute("INSERT INTO tenant VALUES ('t')")
             conn.execute(OLD_HEARTBEAT, (uuid.uuid4(),))
-        apply(old[0], EXPAND)
-        apply(old[0], EXPAND)                          # a second run changes nothing
+        for file in MIGRATIONS[version - 1:] * 2:      # a second run changes nothing
+            apply(old[0], file)
         assert shape(old[0]) == shape(new[0])
         with psycopg.connect(old[1]) as conn:          # a replica of the old release, during the rollout
             conn.execute("SELECT set_config('rl.tenant', 't', true)")
             conn.execute(OLD_HEARTBEAT, (uuid.uuid4(),))
             assert conn.execute("SELECT count(*), count(first_seen) FROM worker").fetchone() == (2, 2)
+
+
+def test_every_migration_gives_up_early_and_the_last_one_is_required():
+    assert [int(pathlib.Path(m).name[:3]) for m in MIGRATIONS] == list(range(2, SCHEMA + 1))
+    for file in MIGRATIONS:
+        assert "\nBEGIN;\nSET LOCAL lock_timeout = '1s';" in (ROOT / file).read_text(encoding="utf-8"), file
 
 
 @needs_db
@@ -257,7 +265,9 @@ def test_a_replica_is_not_ready_before_the_migration(lab, spawn):
         reply = httpx.get(cp.url + "/readyz", trust_env=False)
         assert reply.status_code == 503 and "control_plane/migrations" in reply.text
         assert httpx.get(cp.url + "/healthz", trust_env=False).status_code == 200
-        apply(old[0], EXPAND)
+        for file in MIGRATIONS:
+            assert httpx.get(cp.url + "/readyz", trust_env=False).status_code == 503
+            apply(old[0], file)
         assert httpx.get(cp.url + "/readyz", trust_env=False).status_code == 200
 
 

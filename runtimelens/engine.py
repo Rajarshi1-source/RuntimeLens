@@ -43,7 +43,7 @@ class Engine:
         self.lock = threading.RLock()
         self.tool = None
         self.probes: dict[str, Probe] = {}
-        self.by_code: dict = {}
+        self.by_code: dict[int, Probe] = {}            # by id(): equal code in two files is still two functions
         self.by_subject: dict[str, tuple] = {}
         self.closed: dict[str, str] = {}               # probe_id -> why it ended; never re-armed
         self.counts = Counter()
@@ -118,11 +118,11 @@ class Engine:
         with self.lock:
             if spec["probe_id"] in self.closed or spec["probe_id"] in self.probes:
                 return "already_used"
-            if code in self.by_code:
+            if id(code) in self.by_code:
                 return "target_busy"
             probe = Probe(spec, code, lines, self.clock() + min(ttl_s, spec["ttl_s"]))
             self.probes[spec["probe_id"]] = probe
-            self.by_code[code] = probe
+            self.by_code[id(code)] = probe             # the probe holds the code, so the id stays taken
             self._index()
             if not self.gate:
                 self._switch(probe, True)
@@ -134,7 +134,7 @@ class Engine:
             if probe is None:
                 return
             self.closed[probe_id] = why
-            self.by_code.pop(probe.code, None)
+            self.by_code.pop(id(probe.code), None)
             self._index()
             self._switch(probe, False)
 
@@ -179,7 +179,7 @@ class Engine:
 
     # -- callbacks, on the application's thread --------------------------------------------------
     def _on_line(self, code, line):
-        probe = self.by_code.get(code)
+        probe = self.by_code.get(id(code))
         if probe is None:
             return None
         if line not in probe.lines:
@@ -188,7 +188,7 @@ class Engine:
         return None
 
     def _on_return(self, code, _offset, _value):
-        probe = self.by_code.get(code)
+        probe = self.by_code.get(id(code))
         if probe is not None:
             self._observe(probe, code, sys._getframe(1))
 
