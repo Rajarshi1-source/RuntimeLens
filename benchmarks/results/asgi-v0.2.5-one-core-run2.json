@@ -1,0 +1,59 @@
+{
+  "python": "3.14.11",
+  "cores": 1,
+  "requests_per_sample": 15000,
+  "samples": 10,
+  "unit": "CPU microseconds per request",
+  "median": {
+    "no_sdk": 337.48,
+    "idle": 319.24,
+    "armed_gated": 354.58,
+    "armed_always_on": 366.83,
+    "before_no_sdk": 328.02,
+    "before_idle": 321.99,
+    "before_armed_gated": 372.02,
+    "before_armed_always_on": 380.44
+  },
+  "quartiles": {
+    "no_sdk": [
+      324.4,
+      337.48,
+      378.7
+    ],
+    "idle": [
+      306.49,
+      319.24,
+      383.03
+    ],
+    "armed_gated": [
+      337.67,
+      354.58,
+      390.01
+    ],
+    "armed_always_on": [
+      345.77,
+      366.83,
+      397.59
+    ],
+    "before_no_sdk": [
+      303.3,
+      328.02,
+      382.31
+    ],
+    "before_idle": [
+      315.5,
+      321.99,
+      336.74
+    ],
+    "before_armed_gated": [
+      346.44,
+      372.02,
+      437.5
+    ],
+    "before_armed_always_on": [
+      324.4,
+      380.44,
+      424.36
+    ]
+  }
+}

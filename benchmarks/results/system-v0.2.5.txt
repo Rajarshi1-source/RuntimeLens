@@ -1,0 +1,29 @@
+RuntimeLens v0.2.5. Commit b1dd185, 26 December 2026, Docker under WSL2, PostgreSQL 18.7.
+
+== tests/telemetry.sh
+telemetry exit 0: ========================= 3 passed in 88.34s (0:01:28) =========================
+
+== Compose. 'approve returned' and 'revoke seen' include starting the command line tool, about twice for the second
+compose up exit 0
+smoke exit 0: smoke test passed
+approve returned after 4.7 s, live workers 2, states ['active', 'armed']; revoke seen everywhere after 2.2 s
+approve returned after 2.0 s, live workers 2, states ['active', 'armed']; revoke seen everywhere after 2.3 s
+approve returned after 3.8 s, live workers 2, states ['active', 'armed']; revoke seen everywhere after 2.0 s
+approve returned after 2.6 s, live workers 2, states ['active', 'armed']; revoke seen everywhere after 2.3 s
+approve returned after 1.8 s, live workers 2, states ['active', 'armed']; revoke seen everywhere after 1.9 s
+approve returned after 5.5 s, live workers 2, states ['active', 'armed']; revoke seen everywhere after 2.0 s
+approve returned after 4.2 s, live workers 2, states ['active', 'armed']; revoke seen everywhere after 1.9 s
+approve returned after 2.4 s, live workers 2, states ['active', 'armed']; revoke seen everywhere after 1.9 s
+approve: [1.8, 2.0, 2.4, 2.6, 3.8, 4.2, 4.7, 5.5]
+observe up exit 0
+smoke with the SLO guard exit 0: smoke test passed
+dashboard check exit 0: telemetry check passed
+rl-p5c-checkout-a-1 Up 41 seconds (healthy)
+rl-p5c-checkout-b-1 Up 41 seconds (healthy)
+rl-p5c-collector-1 Up 40 seconds
+rl-p5c-control-plane-1 Up 39 seconds (healthy)
+rl-p5c-db-1 Up 2 minutes (healthy)
+rl-p5c-grafana-1 Up 40 seconds
+rl-p5c-loki-1 Up 40 seconds
+rl-p5c-prometheus-1 Up 41 seconds
+rl-p5c-tempo-1 Up 41 seconds

@@ -1,0 +1,22 @@
+Can the Phase 5 tests fail? Twelve breaks, planted one at a time in a copy of the code. CPython 3.14.11, PostgreSQL 18.7.
+Columns: break | result | tests that failed
+
+First round, 11 of 12 caught:
+a waiting probe counts as idle | 1 failed, 8 passed | test_a_waiting_probe_is_not_idle
+an unreported state counts as idle | 1 failed, 8 passed | test_a_finished_probe_is_reported_at_the_fast_pace
+approve does not wait | 1 failed, 6 passed | test_approve_waits_until_every_live_worker_has_answered
+finished probes forgotten at once | 2 failed, 7 passed | test_a_finished_probe_is_reported_at_the_fast_pace test_a_finished_probe_is_forgotten_only_when_its_signature_is_useless
+heartbeat condition after the conflict | 1 failed, 8 passed | test_a_poll_with_nothing_new_writes_nothing
+heartbeat never refreshed | 1 failed, 8 passed | test_a_poll_with_nothing_new_writes_nothing
+idle interval of 5 s | 1 failed, 8 passed | test_an_idle_fleet_polls_four_times_less_and_arms_inside_the_slo
+no allowance for a clock that jumps | 9 passed |
+no lease cap on the idle interval | 1 failed, 8 passed | test_idle_interval_never_outlasts_the_lease
+pace worked out before the poll | 3 failed, 6 passed | test_slow_when_idle_fast_when_armed_slow_again test_a_waiting_probe_is_not_idle test_a_finished_probe_is_reported_at_the_fast_pace
+refusals never forgotten | 1 failed, 8 passed | test_refusals_do_not_pile_up
+stop does not wake the thread | 1 failed, 8 passed | test_stopping_does_not_wait_for_the_idle_poll
+
+'no allowance for a clock that jumps' was missed: the test only looked while the probe was still offered, and an offered probe
+is never forgotten. The test now also polls without the offer. Second round, with the corrected test:
+no allowance for a clock that jumps | 1 failed, 8 passed | test_a_finished_probe_is_forgotten_only_when_its_signature_is_useless
+finished probes forgotten at once | 2 failed, 7 passed | test_a_finished_probe_is_reported_at_the_fast_pace test_a_finished_probe_is_forgotten_only_when_its_signature_is_useless
+no break | 9 passed
