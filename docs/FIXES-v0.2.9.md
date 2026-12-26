@@ -33,6 +33,8 @@ Hash keys live in one process and end with the probe, so old and new hashes are 
 
 ## Not fixed: found on the way
 
+**Fixed in [v0.2.10](FIXES-v0.2.10.md).**
+
 `inspect.getattr_static` itself runs `__eq__`, `__hash__` and `__getattribute__` of a metaclass, if the class of the object that **holds** the attribute has one that defines them. Seen on 3.13 and 3.14. A fix means our own attribute lookup, so it is not part of this change.
 
 ## Hypotheses may use `None` and negative constants

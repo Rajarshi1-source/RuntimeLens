@@ -619,7 +619,7 @@ The harness from the skill did not pass as it was. It counted a provider outage 
 
 **The hypothesis language is settled, so recording can start.** Since v0.2.9 it accepts `x == None` and negative constants. Before that, one such test made a whole answer invalid. Because weakness 4 is fixed, `order.total == None` is not true when only `order` is missing. Details: [FIXES-v0.2.9.md](docs/FIXES-v0.2.9.md).
 
-**Weaknesses found in the core, fixed in v0.2.9.** A second write-up of the core reported eight. All were reproduced on v0.2.7, where 12 of its 15 test cases fail. **Tested** since 26 December 2026, each with a test that fails without its fix: [FIXES-v0.2.9.md](docs/FIXES-v0.2.9.md).
+**Weaknesses found in the core, fixed in v0.2.9.** A second write-up of the core reported eight. All were reproduced on v0.2.7, where 12 of its 15 test cases fail. **Tested** since 26 December 2026, each with a test that fails without its fix: [FIXES-v0.2.9.md](docs/FIXES-v0.2.9.md). A leak of the same kind as weakness 1, in the standard library, was found on the way and is fixed in [v0.2.10](docs/FIXES-v0.2.10.md).
 
 | # | Weakness |
 | --- | --- |
@@ -740,6 +740,7 @@ Rev 2 has **not** been edited. These lines are out of date or contradicted by a 
 | 2 (row 11), 6.4 | The fingerprint covers bytecode, constants and names | Also nested functions, constant order and line layout, from v0.2.2 (D-05). The `policy.py` comment "a changed body never matches" is only true from then on | Phase 1 |
 | 6.5 | `Decimal` comes out as a scalar | It comes out as `{"decimal": "..."}`. Add the new `withheld` reasons | Phase 1 |
 | 7.3 | The evaluator accepts only names, constants, `+ - *`, comparisons and `and`/`or` | Also a negative number, and `None` next to `==` or `!=` | v0.2.9 |
+| 6.5, 21 | Attributes are read with `inspect.getattr_static` | With our own lookup, because `getattr_static` can run a metaclass | v0.2.10 |
 | 6.5 | Nothing about gaps in a path, or about hashes of numbers | A path through `None` is `not_present`. Equal numbers have equal hashes, whatever their type | v0.2.9 |
 | 6.8 | SDK is under 800 lines | About 830 lines after hardening | Phase 1 |
 | 4, 15 | Arm and evidence latency are targets without a metric | Measured by `rl_arm_seconds` and `rl_evidence_seconds`, with alerts. Not "met" | Phase 7 |

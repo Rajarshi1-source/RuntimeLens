@@ -2,9 +2,24 @@
 
 Raw output is in `benchmarks/results/`.
 
+## v0.2.10, 27 December 2026
+
+Same setup, run locally. Capture no longer runs a metaclass: [FIXES-v0.2.10.md](FIXES-v0.2.10.md). CI has not run on it yet.
+
+| Check | Result |
+| --- | --- |
+| Full suite, CPython 3.14.11 | 376 passed, 3 skipped, in six parts (`tests-v0.2.10-3.14.11.txt`). The three need real telemetry servers and were not run for this version |
+| Same suite, 3.13.18 and 3.12.16 | 375 passed, 4 skipped: the same three, and attach |
+| Calls into application code while reading a class with a trapping metaclass | None. With the code of v0.2.9 the same test counts 87, on 3.14 |
+| Same answers as the standard library | 22 kinds of owner, every name in their classes |
+| Can the tests fail? | 12 breaks were planted, and each was caught (`lookup-breaks.txt`) |
+| Diagnosis gate | Unchanged: 200 correct including 80 correct abstentions, exposure 7 of 23 |
+
+- Compose, kind and the benchmarks were not run for this version. Only the SDK changed.
+
 ## v0.2.9, 27 December 2026
 
-Same setup, run locally. Eight weaknesses in the core fixed, and hypotheses may use `None` and negative constants: [FIXES-v0.2.9.md](FIXES-v0.2.9.md). CI has not run on it yet.
+Same setup, run locally. Eight weaknesses in the core fixed, and hypotheses may use `None` and negative constants: [FIXES-v0.2.9.md](FIXES-v0.2.9.md). CI passed on pull request 10, telemetry, Compose and kind included.
 
 | Check | Result |
 | --- | --- |
@@ -17,9 +32,9 @@ Same setup, run locally. Eight weaknesses in the core fixed, and hypotheses may 
 | Rebuild workbench, step 3.5 | Blanks the new function, refuses the original, passes a changed version, and fails it without the lock |
 | Diagnosis gate | Unchanged: 200 correct including 80 correct abstentions, exposure 7 of 23 |
 
-- Compose, kind and the benchmarks were not run for this version. The overhead numbers further down are from older code.
+- Compose, kind and the telemetry tests ran only in CI. The benchmarks were not run for this version: the overhead numbers further down are from older code.
 - The first version of the test for weakness 8 passed on the unfixed code, because it needed luck. It now holds the first transaction open until eight others wait for it.
-- Found on the way and **not fixed**: the standard library's `getattr_static` can also run a metaclass, see the end of the fixes file.
+- Found on the way: the standard library's `getattr_static` can also run a metaclass. Fixed in v0.2.10.
 
 ## v0.2.8, 26 December 2026
 
