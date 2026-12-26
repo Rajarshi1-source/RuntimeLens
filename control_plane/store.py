@@ -184,11 +184,13 @@ class Store:
             return rows
 
     def targets(self, tenant):
+        """The newest release first. The previous one is still listed for 30 s after a rollout, without any workers."""
         with self.tx(tenant) as conn:
             return conn.execute(
                 """SELECT service, release, python, count(*) AS workers, targets FROM worker
                    WHERE tenant_id=%s AND last_seen>now()-interval '30 seconds'
-                   GROUP BY service, release, python, targets ORDER BY service, release""", (tenant,)).fetchall()
+                   GROUP BY service, release, python, targets
+                   ORDER BY service, max(first_seen) DESC, max(last_seen) DESC""", (tenant,)).fetchall()
 
     # -- agents ----------------------------------------------------------------------------------
     def sync(self, tenant, body, on_arm=lambda outcome, seconds: None) -> list[dict]:

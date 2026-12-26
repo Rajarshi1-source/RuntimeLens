@@ -131,6 +131,16 @@ def test_silent_workers_and_unguarded_probes_are_visible(lab, store, owner):
     assert seen()["unanswered"] == 1
 
 
+@needs_db
+def test_the_newest_release_is_listed_first(lab, store, owner):
+    """For 30 s after a rollout both releases are listed. `rl.py propose` takes the first, and the old one has no workers."""
+    body = {"service": "checkout", "python": "3.14", "targets": [], "counters": {}, "states": {}}
+    for age, release in ((20, "sha-2"), (1, "sha-9"), (10, "sha-1")):
+        store.sync(lab.tenant, {**body, "release": release, "boot_id": str(uuid.uuid4())})
+        owner.execute("UPDATE worker SET first_seen=now()-%s*interval '1 minute' WHERE tenant_id=%s AND release=%s", (age, lab.tenant, release))
+    assert [t["release"] for t in store.targets(lab.tenant)] == ["sha-9", "sha-1", "sha-2"]
+
+
 # -- 7.2 evidence latency --------------------------------------------------------------------------------
 @needs_db
 def test_evidence_latency_survives_bad_clocks_and_retries(lab, spawn):
