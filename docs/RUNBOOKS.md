@@ -33,7 +33,7 @@ The text names the limit and the wait.
 Set `RL_MAX_OPEN_PROBES` and `RL_MAX_PROPOSALS_PER_HOUR` to the same value on every replica.
 
 ## Workers disappear after a deployment
-Look at `rl_api_requests_total{route="/v1/agent/sync"}` by `code`.
+`SyncRejected` fires after five minutes. Look at `rl_api_requests_total{route="/v1/agent/sync"}` by `code`.
 
 | Code | Meaning | Next step |
 | --- | --- | --- |
@@ -41,6 +41,17 @@ Look at `rl_api_requests_total{route="/v1/agent/sync"}` by `code`.
 | 403 | The account belongs to another service than the policy file names | Make the two agree |
 | 422 | Often a service name with capitals, dots or spaces | Rename it in the policy file |
 | 503 | The control plane cannot ask Kubernetes, or has no database | Its log says `token review failed`. `HTTPError 403` means the ClusterRoleBinding is missing |
+
+## Slow arming or evidence
+`ArmSlow` and `EvidenceSlow` mean that under 99% were done within 5 s in the last hour. `ApprovalUnanswered` means that a live worker has said nothing about a probe for over a minute.
+
+| Look at | If | Then |
+| --- | --- | --- |
+| `rl_api_seconds` p99 for `/v1/agent/sync` | Above 0.1 s | The control plane or the database is overloaded: add a replica |
+| `rl_api_requests_total` by `code` | Any 4xx or 5xx on sync | See [this section](#workers-disappear-after-a-deployment) |
+| `rl_arm_excluded_total` | `waited` grows | Not slow: another probe held the function. `started_later`: a rollout |
+| `rl_clock_skew_total` | Grows | A worker's clock is ahead. Then its evidence looks faster than it was. A clock that lags looks slow, and nothing counts that: compare the hosts with NTP |
+| `rl_permits_total{outcome="granted"}` minus `rl_evidence_seconds_count` | Grows | Slots were burned: workers died or lost the network between the two calls. The histogram cannot show them |
 
 ## `evidence_conflict` in the worker list
 A worker sent two different snapshots for one slot. The first is kept. This is a bug or a tampered worker: treat that pod as suspect, and find it through the audit entry of the same name.
@@ -64,6 +75,8 @@ The callback used more than `max_overhead_ratio` of wall time. The function is h
 ## Is the SLO guard on?
 Run `python rl.py show <probe_id>` and read `baseline_error_ratio`. A number, including `0.0`, means the guard compares against it. `null` means the guard is off for this probe, and only expiry or a person will stop it. Causes: no `RL_PROMETHEUS_URL`, Prometheus unreachable, or no checkout traffic in the five minutes before approval. Fix the cause, revoke and propose again.
 
+`ProbeUnguarded` is the alert for such a probe. `SloGuardBlind` means that Prometheus does not answer a replica at all: `rl_slo_guard_up` is 0. Try `curl $RL_PROMETHEUS_URL/-/ready` from that replica. If Prometheus itself is down, no alert can arrive, so watch it from outside.
+
 ## Control plane down
 Checkout is unaffected. New approvals and disclosures stop. Check `/readyz`: a 503 there with a healthy `/healthz` means PostgreSQL. Restore it, then propose again. Old probes stay closed.
 
@@ -72,6 +85,18 @@ The log says `housekeeping failed: tenant=<id> <error>` every few seconds. That 
 
 ## The API answers 500
 The log line starts with `unhandled`, then the error type and stack. The message is left out on purpose, because a database error can quote captured values. A 422 with `value cannot be stored` is not an outage: the worker sent something PostgreSQL rejects.
+
+## Not ready: the database has an older schema
+`/readyz` answers 503 and names the version. The rollout stops there and the old replicas keep serving. Run the missing file from `control_plane/migrations` as the owner. `LockNotAvailable` means a long transaction holds `worker`: nothing was changed, so run it again.
+
+## Check the audit chain
+`python rl.py audit` reads the whole chain and prints a `checkpoint`. Keep it **outside** the database. Next time start there: `python rl.py audit --from <seq>:<hash>`. An `audit_anchor` log line holds the same two values.
+
+**`intact` with 0 entries proves nothing.** If someone deletes all entries and the head, the tenant looks new. Only a checkpoint shows it, so always give the last one you have.
+
+A 503 from this command with a healthy `/readyz` means that the chain is too long to read in 2 s. Use a checkpoint.
+
+Once a year, or when the tables grow, trim old history as the owner: `SELECT * FROM trim_history('90 days', '1 year');`. It returns a new checkpoint per tenant. **Keep it.** Older checkpoints and a check from the start report a break from then on, because those entries are gone.
 
 ## Audit chain broken
 `python rl.py audit` reports `first_bad_seq`. Freeze database access, compare with the `audit_anchor` lines in the logs to find the last good head, and treat later entries as untrusted.

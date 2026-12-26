@@ -6,6 +6,9 @@ groups:
       - {record: "rl:errors:ratio30m", expr: '(sum(rate(rl_api_requests_total{code=~"5.."}[30m])) or vector(0)) / sum(rate(rl_api_requests_total[30m]))'}
       - {record: "rl:errors:ratio1h", expr: '(sum(rate(rl_api_requests_total{code=~"5.."}[1h])) or vector(0)) / sum(rate(rl_api_requests_total[1h]))'}
       - {record: "rl:errors:ratio6h", expr: '(sum(rate(rl_api_requests_total{code=~"5.."}[6h])) or vector(0)) / sum(rate(rl_api_requests_total[6h]))'}
+      # The two latency SLOs: 99% within 5 s. Nothing in the hour gives no value, and that is right.
+      - {record: "rl:arm:within5s1h", expr: 'sum(increase(rl_arm_seconds_bucket{le="5.0"}[1h])) / sum(increase(rl_arm_seconds_count[1h]))'}
+      - {record: "rl:evidence:within5s1h", expr: 'sum(increase(rl_evidence_seconds_bucket{le="5.0"}[1h])) / sum(increase(rl_evidence_seconds_count[1h]))'}
       - alert: ControlPlaneFastBurn
         expr: rl:errors:ratio1h > 14.4 * 0.001 and rl:errors:ratio5m > 14.4 * 0.001
         labels: {severity: page}
@@ -15,11 +18,39 @@ groups:
         labels: {severity: page}
         annotations: {summary: "Control plane is burning its 30-day budget 6x too fast", runbook: docs/RUNBOOKS.md#control-plane-down}
       - alert: ProbeBreakerTripped
-        expr: sum by (tenant) (rl_fleet{what="trips"}) > 0
+        expr: max by (tenant) (rl_fleet{what="trips"}) > 0
         labels: {severity: ticket}
         annotations: {summary: "A probe exceeded its overhead budget and was disarmed", runbook: docs/RUNBOOKS.md#breaker-tripped}
       - alert: EvidenceLost
-        expr: sum by (tenant) (rl_fleet{what="errors"}) > 0
+        expr: max by (tenant) (rl_fleet{what="errors"}) > 0
         for: 5m
         labels: {severity: ticket}
         annotations: {summary: "Snapshot capture is failing inside workers", runbook: docs/RUNBOOKS.md#no-evidence}
+      # Each approval arms a handful of workers, so a burn rate would jump at every event. A ticket after 20 events is enough.
+      - alert: ArmSlow
+        expr: rl:arm:within5s1h < 0.99 and sum(increase(rl_arm_seconds_count[1h])) >= 20
+        labels: {severity: ticket}
+        annotations: {summary: "Under 99% of workers armed within 5 s of the approval in the last hour", runbook: docs/RUNBOOKS.md#slow-arming-or-evidence}
+      - alert: EvidenceSlow
+        expr: rl:evidence:within5s1h < 0.99 and sum(increase(rl_evidence_seconds_count[1h])) >= 20
+        labels: {severity: ticket}
+        annotations: {summary: "Under 99% of snapshots were stored within 5 s of the capture in the last hour", runbook: docs/RUNBOOKS.md#slow-arming-or-evidence}
+      - alert: ApprovalUnanswered
+        expr: max by (tenant) (rl_fleet{what="unanswered"}) > 0
+        for: 1m
+        labels: {severity: ticket}
+        annotations: {summary: "Live workers have not answered an approval", runbook: docs/RUNBOOKS.md#slow-arming-or-evidence}
+      - alert: SyncRejected
+        expr: sum by (code) (rate(rl_api_requests_total{route="/v1/agent/sync",code=~"4.."}[5m])) > 0
+        for: 5m
+        labels: {severity: ticket}
+        annotations: {summary: "Workers are being refused, so they cannot arm anything", runbook: docs/RUNBOOKS.md#workers-disappear-after-a-deployment}
+      - alert: SloGuardBlind
+        expr: rl_slo_guard_up == 0
+        for: 1m
+        labels: {severity: ticket}
+        annotations: {summary: "The SLO guard gets no answer from Prometheus, so it stops nothing", runbook: docs/RUNBOOKS.md#is-the-slo-guard-on}
+      - alert: ProbeUnguarded
+        expr: max by (tenant) (rl_fleet{what="unguarded"}) > 0
+        labels: {severity: ticket}
+        annotations: {summary: "A probe was approved without an error-ratio baseline, so the SLO guard ignores it", runbook: docs/RUNBOOKS.md#is-the-slo-guard-on}
