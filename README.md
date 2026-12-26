@@ -4,7 +4,7 @@
 
 A checkout fails for one customer. The log says `Invalid order price` and nothing else. RuntimeLens lets a coding agent propose which values to capture, makes a human sign that exact scope, captures the customer's next failure, and says which explanation the evidence supports, or that it cannot tell.
 
-- **Bystanders run uninstrumented code.** The hook is on only while a matching request is in flight. [Measured cost](docs/EVIDENCE.md#overhead): 1 to 3% CPU idle, 5 to 8% armed, on a very small request.
+- **Bystanders run uninstrumented code.** The hook is on only while a matching request is in flight. [Measured cost](docs/EVIDENCE.md#overhead): 5 to 8% CPU while a probe is armed, on a very small request. The idle cost was below the 3 to 4% that the setup can detect.
 - **The control plane is not trusted.** Workers arm a probe only if a reviewer's Ed25519 signature covers exactly that scope.
 - **Rare failures are not lost to the fleet limit.** A match is held in process and leaves only when a fleet-wide slot is granted.
 - **It can attach to a process that never installed it.** Python 3.14 and PEP 768, no restart.
@@ -45,7 +45,7 @@ By hand:
 ```bash
 curl -i -X POST -H 'x-subject: user-7842' localhost:8001/api/checkout   # 500, and the log explains nothing
 python rl.py propose user-7842 --also order.total    # plans the least revealing fields, files a proposal
-python rl.py approve <probe_id>                      # shows the scope, signs it with your key
+python rl.py approve <probe_id>                      # shows the scope, signs it with your key, waits for the workers
 curl -X POST -H 'x-subject: user-7842' localhost:8001/api/checkout
 python rl.py diagnose <probe_id>                     # stale_cache, citing the snapshot
 python rl.py export-test <probe_id> > tests/test_regression.py   # production bug, now failing on your laptop

@@ -22,7 +22,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 RUNS = ROOT / "rebuild" / "runs"
 KIT = ROOT / ".claude/skills/RuntimeLens_starter_code.md"
 ENGINE, CAPTURE, STORE, E2E = (f"tests/test_{n}.py" for n in ("engine", "capture_and_spec", "control_plane", "end_to_end"))
-V021, V022, DRILLS = "tests/test_regressions_v021.py", "tests/test_regressions_v022.py", "tests/test_failure_drills.py"
+V021, V022, DRILLS, POLLING = (f"tests/test_{n}.py" for n in ("regressions_v021", "regressions_v022", "failure_drills", "adaptive_polling"))
 
 # names: what `start` blanks. None means the whole file. kit: the part to type first.
 STEPS = {
@@ -43,11 +43,17 @@ STEPS = {
                     f"{E2E}::test_one_user_across_a_fleet", f"{E2E}::test_first_occurrence_is_captured_on_any_worker",
                     f"{V022}::test_d04_kill_switch_stops_disclosure", f"{V022}::test_d04b_kill_switch_between_permit_and_upload",
                     f"{DRILLS}::test_worker_killed_after_a_grant_burns_the_slot", f"{DRILLS}::test_hung_uploads_do_not_starve_sync"]),
+    "3.7": dict(file="runtimelens/agent.py", names=["Agent._pace", "Agent._sync_if_due"], tests=[
+                    f"{POLLING}::{t}" for t in ("test_slow_when_idle_fast_when_armed_slow_again", "test_a_waiting_probe_is_not_idle",
+                    "test_idle_interval_never_outlasts_the_lease", "test_an_idle_fleet_polls_four_times_less_and_arms_inside_the_slo",
+                    "test_a_finished_probe_is_reported_at_the_fast_pace")] + [
+                    f"{DRILLS}::{t}" for t in ("test_a_fleet_returns_spread_out_and_inside_its_lease",
+                    "test_backoff_stays_long_once_the_lease_is_gone", "test_hung_uploads_do_not_starve_sync")]),
     "engine": dict(file="runtimelens/engine.py", names=None, tests=[ENGINE], hide="Probe",
                    note="A test replaces runtimelens.engine.snapshot, so import snapshot from .capture by name."),
     "capture": dict(file="runtimelens/capture.py", names=None, tests=[CAPTURE, V022], db=True),
     "spec": dict(file="runtimelens/spec.py", names=None, tests=[CAPTURE, STORE], db=True),
-    "all": dict(file=None, names=[], tests=[ENGINE, CAPTURE, STORE, V021, V022], db=True),
+    "all": dict(file=None, names=[], tests=[ENGINE, CAPTURE, STORE, V021, V022, POLLING], db=True),
 }
 # What to break, the test that must notice, and one that must still pass: a syntax error is not a finding.
 BREAKS = {
@@ -62,6 +68,8 @@ BREAKS = {
     "3.5": ("SELECT, then UPDATE", f"{STORE}::test_100_workers_race_for_3_slots", f"{STORE}::test_evidence_needs_a_matching_permit"),
     "3.6": ("raise after the slot was granted", f"{E2E}::test_first_occurrence_is_captured_on_any_worker",
             f"{E2E}::test_revoke_and_kill_switch"),
+    "3.7": ("go idle as soon as nothing is armed", f"{POLLING}::test_a_finished_probe_is_reported_at_the_fast_pace",
+            f"{POLLING}::test_idle_interval_never_outlasts_the_lease"),
 }
 
 
@@ -140,7 +148,7 @@ def untouched(step: str) -> bool:
         body = lambda text: (m := SLOT.search(text)) and re.sub(r"\s+", " ", m[2])
         return body(now) == body(was)
     mine, theirs = functions(now), functions(was)
-    return all(n in mine and ast.dump(mine[n]) == ast.dump(theirs[n]) for n in info["names"])
+    return all(n in mine and n in theirs and ast.dump(mine[n]) == ast.dump(theirs[n]) for n in info["names"])
 
 
 # -- running the tests ---------------------------------------------------------------------------
@@ -209,7 +217,7 @@ def start(step: str):
 
 def check(step: str):
     info = STEPS[step]
-    originals = [s for s in ("3.1", "3.2", "3.3", "3.4", "3.5", "3.6") if untouched(s)] if step == "all" else [step] * untouched(step)
+    originals = [s for s in STEPS if s[0].isdigit() and untouched(s)] if step == "all" else [step] * untouched(step)
     if originals:
         sys.exit(f"Still the original code in: {', '.join(originals)}. Run: python -m rebuild start {originals[0]}")
     changed = git("diff", "--name-only", "--diff-filter=MD", base(), "--", "tests")

@@ -2,6 +2,8 @@
 
     taskset -c 0 python benchmarks/asgi_bench.py > benchmarks/results/asgi-one-core.json
     python benchmarks/asgi_bench.py > benchmarks/results/asgi-two-cores.json
+    BEFORE=/path/to/old/tree ...    also measure an older version, in the same random order. before_no_sdk and no_sdk
+                                    run the same code, so their difference is the noise of this setup
 Bystander traffic only. The agent thread runs and polls a stub, so its cost is included.
 """
 import asyncio
@@ -62,11 +64,13 @@ def child(condition):
 
 if len(sys.argv) > 1:
     child(sys.argv[1])
-order = CONDITIONS * SAMPLES
+trees = {"": os.getcwd()} | ({"before_": os.environ["BEFORE"]} if "BEFORE" in os.environ else {})
+samples = {prefix + c: [] for prefix in trees for c in CONDITIONS}
+order = [(prefix, c) for prefix in trees for c in CONDITIONS] * SAMPLES
 random.Random(5).shuffle(order)
-samples = {c: [] for c in CONDITIONS}
-for c in order:
-    samples[c].append(float(subprocess.run([sys.executable, __file__, c], capture_output=True, text=True, check=True).stdout))
+for prefix, c in order:
+    done = subprocess.run([sys.executable, os.path.abspath(__file__), c], cwd=trees[prefix], capture_output=True, text=True, check=True)
+    samples[prefix + c].append(float(done.stdout))
 print(json.dumps({"python": platform.python_version(), "cores": len(os.sched_getaffinity(0)), "requests_per_sample": REQUESTS, "samples": SAMPLES,
                   "unit": "CPU microseconds per request", "median": {c: round(statistics.median(v), 2) for c, v in samples.items()},
                   "quartiles": {c: [round(q, 2) for q in statistics.quantiles(v, n=4)] for c, v in samples.items()}}, indent=2))

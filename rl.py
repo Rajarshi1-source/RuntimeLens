@@ -109,7 +109,21 @@ def approve(args):
     with open(path("reviewer.key"), encoding="utf-8") as handle:
         signed = sign_approval(handle.read(), "reviewer-asha", probe["spec"], int(time.time()) + probe["spec"]["ttl_s"])
     assert signed["spec_sha256"] == spec_hash(probe["spec"])
-    show(call("reviewer", "POST", f"/v1/probes/{args.probe}/approval", json=signed))
+    call("reviewer", "POST", f"/v1/probes/{args.probe}/approval", json=signed)
+    show(armed(args.probe, probe["spec"]))
+
+
+def armed(probe_id, spec, seconds=6) -> dict:
+    """An idle worker polls every 4 s, so a failure repeated at once would be missed. Wait until all have answered."""
+    deadline = time.monotonic() + seconds
+    while True:
+        live = sum(t["workers"] for t in call("reviewer", "GET", "/v1/targets")
+                   if (t["service"], t["release"]) == (spec["service"], spec["release"]))
+        row = call("reviewer", "GET", f"/v1/probes/{probe_id}")
+        answered = sum(w["count"] for w in row["workers"])
+        if 0 < live <= answered or time.monotonic() > deadline:
+            return {"state": row["state"], "workers": row["workers"], "live_workers": live}
+        time.sleep(0.25)
 
 
 def diagnose(args):

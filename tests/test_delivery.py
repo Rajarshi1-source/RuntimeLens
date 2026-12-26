@@ -22,6 +22,18 @@ def test_init_on_windows_stops_before_writing_keys(tmp_path, monkeypatch):
     assert not (tmp_path / "lab").exists()
 
 
+def test_approve_waits_until_every_live_worker_has_answered(monkeypatch):
+    """An idle worker needs up to 5 s. Without the wait, the README's next command reproduces the failure too early."""
+    answers = iter([[], [{"state": "armed", "count": 1}], [{"state": "armed", "count": 2}]])
+    fleet = [{"service": "checkout", "release": "v1", "workers": 2}, {"service": "checkout", "release": "v2", "workers": 5}]
+    monkeypatch.setattr(rl, "call", lambda _role, _method, route: fleet if route == "/v1/targets"
+                        else {"state": "active", "workers": next(answers)})
+    done = rl.armed("p", {"service": "checkout", "release": "v1"})
+    assert done == {"state": "active", "workers": [{"state": "armed", "count": 2}], "live_workers": 2}
+    monkeypatch.setattr(rl, "call", lambda *_: [] if _[2] == "/v1/targets" else {"state": "active", "workers": []})
+    assert rl.armed("p", {"service": "checkout", "release": "v1"}, seconds=0.1)["live_workers"] == 0      # says so, does not hang
+
+
 @pytest.mark.skipif(os.name == "nt", reason="needs a POSIX shell")
 def test_smoke_without_a_lab_stops_at_once(tmp_path):
     done = subprocess.run(["bash", str(ROOT / "tests/smoke.sh")], cwd=tmp_path, capture_output=True, text=True, timeout=5)

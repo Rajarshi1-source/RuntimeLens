@@ -1,0 +1,11 @@
+{
+ "version": "0.2.5",
+ "workers": 200,
+ "seconds": 60,
+ "polls_per_worker_per_s": 0.249,
+ "wait_for_next_poll_s": {
+  "p50": 2.01,
+  "p99": 4.46,
+  "max": 4.79
+ }
+}

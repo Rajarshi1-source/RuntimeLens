@@ -182,4 +182,4 @@ SELECT count(*) FROM probe
 | `worker` | 1 day | Fleet history |
 | `probe`, `permit`, `ack`, `audit` | Indefinitely in v0.2 | Decide a policy before real use. Audit usually has a legal minimum |
 
-Evidence is at most 1,000 probes × 3 × 8 KiB = 23.4 MiB a day before indexes. The faster-growing cost is `worker` updates: every poll rewrites a row, so watch dead tuples and autovacuum there. The plan's next step is to write heartbeats every 15 s instead of on each poll.
+Evidence is at most 1,000 probes × 3 × 8 KiB = 23.4 MiB a day before indexes. The faster-growing cost is `worker` updates, so watch dead tuples and autovacuum there. Since v0.2.5 a poll rewrites its row only when a counter or target changed, or after 15 s. The check sits inside the `INSERT ... SELECT`: `ON CONFLICT DO UPDATE ... WHERE` locks the row, which is a write, even when its condition says no.

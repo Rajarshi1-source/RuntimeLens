@@ -2,6 +2,34 @@
 
 Raw output is in `benchmarks/results/`.
 
+## v0.2.5, 26 December 2026
+
+Same setup, run locally. Idle workers poll less often: [FIXES-v0.2.5.md](FIXES-v0.2.5.md) and [ADR-001](ADR-001-adaptive-polling.md). CI has not run on it yet.
+
+| Check | Result |
+| --- | --- |
+| Full suite, CPython 3.14.11 | 152 passed, 3 skipped (`tests-v0.2.5-3.14.11.txt`). The three need real telemetry servers and passed in `tests/telemetry.sh` |
+| Same suite, 3.13.18 and 3.12.16 | 151 passed, 4 skipped: the same three, and attach |
+| Idle load | 0.249 polls per worker per second, was 0.999 |
+| Wait for the next poll | At most 4.79 s for 200 idle workers over 60 s, was 1.20 s |
+| Poll with nothing new | Leaves the worker's row untouched, not even a row lock |
+| Finished probe | Forgotten 300 s after its signed expiry. Offered again, it is refused |
+| Can the tests fail? | Twelve breaks were planted. Eleven were caught at first. One test was too weak, was corrected, and now catches the twelfth (`polling-breaks.txt`) |
+| Compose, base and `observe` profile | Smoke test, SLO guard baseline and every dashboard panel passed (`system-v0.2.5.txt`) |
+| Diagnosis gate | Unchanged: 200 correct including 80 correct abstentions, exposure 7 of 23 |
+
+**SDK cost, measured again.** The laptop is slower and noisier than the machine used for v0.2, so compare only within a row.
+
+| | No SDK | Idle | Armed, gated | Armed, always on |
+| --- | ---: | ---: | ---: | ---: |
+| ns per call, 3.14.11 (`micro-v0.2.5-*-run2.json`) | 212.3 | 214.0 | 213.3 | 1,489.9 |
+| CPU µs per request, one core (`asgi-v0.2.5-one-core-run2.json`) | 337.5 | 319.2 | 354.6 | 366.8 |
+| CPU µs per request, two cores (`asgi-v0.2.5-two-cores.json`) | 329.6 | 327.4 | 347.5 | 348.2 |
+
+- "No SDK" was measured twice as if it were two versions. The two differ by 2.9% and 3.7%, so this setup cannot detect less than that. The idle cost is below it.
+- An armed probe cost 5.1%, 5.4% and, in an earlier run (`asgi-v0.2.5-one-core-run1.json`), 7.6% CPU for other users' requests. v0.2.4 in the same series: 13.4% and 8.1%. The spread is too wide to call v0.2.5 cheaper.
+- HTTP p99 is still **not established**. It needs a separate load machine and at least 20 runs per condition.
+
 ## v0.2.4, 26 December 2026
 
 Same setup, run locally. This release adds the failure drills of plan section 13.1 and fixes what they found: [FIXES-v0.2.4.md](FIXES-v0.2.4.md). CI has not run on it yet.
@@ -73,7 +101,7 @@ From a fresh clone, in Docker under WSL2, with the pinned `python:3.14.11-slim` 
 
 ## v0.2, 23 December 2026
 
-Run in a two-core x86-64 Linux container. The benchmark numbers below also come from v0.2 and have not been repeated since. v0.2.2 changed the capture and polling code, so do not quote them for it.
+Run in a two-core x86-64 Linux container. The benchmark numbers below also come from v0.2. Later versions changed the capture and polling code: see v0.2.5 above.
 
 | Check | Result |
 | --- | --- |
@@ -116,8 +144,8 @@ Over HTTP at 300 requests/s, three runs disagreed about the sign of the differen
 
 ## Control plane capacity
 
-One replica on one core, 500 distinct workers polling (`sync-capacity.json`): p99 6.8 ms at 400 polls/s, 39.7 ms at 500, 121 ms at 600.
+One replica on one core, 500 distinct workers polling (`sync-capacity.json`): p99 6.8 ms at 400 polls/s, 39.7 ms at 500, 121 ms at 600. For v0.2.5 see [ADR-001](ADR-001-adaptive-polling.md).
 
 ## Not run
 
-Attach inside Kubernetes. The `release-replay` job and the EC2 switch. Benchmarks on any version after v0.2. kind on v0.2.4, by hand. No language model was called.
+Attach inside Kubernetes. The `release-replay` job and the EC2 switch. HTTP latency on any version after v0.2. kind on v0.2.4 and v0.2.5, by hand. No language model was called.

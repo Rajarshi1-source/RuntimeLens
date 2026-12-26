@@ -92,7 +92,7 @@ async def lifespan(app):
     app.state.store.close()
 
 
-app = FastAPI(title="RuntimeLens control plane", version="0.2.4", lifespan=lifespan)
+app = FastAPI(title="RuntimeLens control plane", version="0.2.5", lifespan=lifespan)
 
 
 @app.middleware("http")
