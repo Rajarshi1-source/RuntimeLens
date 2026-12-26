@@ -51,7 +51,8 @@ It was hard to notice because the agent swallows sync errors and the alerts coun
 
 | Value | Default | Rule |
 | --- | --- | --- |
-| Poll interval | 1 s ± 20% | Jitter stops synchronised polling |
+| Poll interval, busy | 1 s ± 20% | Jitter stops synchronised polling |
+| Poll interval, idle | 4 s ± 20% | At most 4.8 s, so arming stays inside its 5 s target |
 | Backoff | Doubles to at most half the lease | That alone is not enough: with jitter it is 9 s, so an 8 s outage cost a third of the workers their lease (D-17). While the lease runs, `_sync_if_due` also tries before it ends, then at the normal pace. Check any change at 8 s **and** 12 s |
 | Lease | 15 s | No successful sync for this long: disarm all |
 | Request timeout | 2 s | |
@@ -59,9 +60,9 @@ It was hard to notice because the agent swallows sync errors and the alerts coun
 
 Use `time.monotonic()` for every duration. Wall time appears once, when reading the signed `expires_at`.
 
-## ADR-001, adaptive polling (designed, not built)
+## ADR-001, adaptive polling (built in v0.2.5, `docs/ADR-001-adaptive-polling.md`)
 
-Poll slowly when idle and every second when busy. Things that go wrong:
+Poll every 4 s when idle and every second when busy. `_pace` decides. Things that go wrong if you change it:
 
 - "Busy" includes probes that are **waiting**, not only armed ones. Otherwise a busy target is retried slowly.
 - "Busy" also includes a **state change not yet reported**. After a revoke the agent has no probes, so it would go idle and tell the control plane about it 5 s later. `rl.py show` would keep saying `armed`, and `test_revoke_and_kill_switch` fails.
@@ -69,9 +70,12 @@ Poll slowly when idle and every second when busy. Things that go wrong:
 - After arming, the *next* sync must already use the fast interval, or revocation is slow at the worst time.
 - Backoff should grow from the current interval but keep its cap.
 - Fleet views treat a worker as live for 30 s. Keep the idle interval far below that.
-- First-probe arm latency becomes about the idle interval. Update the 5 s SLO or choose 4 s, and record the choice in the ADR. Tell operators to wait for `armed` before reproducing a failure: a probe with a TTL near 5 s can expire before an idle worker sees it.
-- `tests/smoke.sh` and the end-to-end tests contain waits tuned to a 1 s poll. Check them.
-- Keep `interval_s` configurable. Tests pass small values.
+- First-probe arm latency is about the idle interval. `rl.py approve` waits until the live workers have answered, because a failure reproduced earlier is missed. A probe with a TTL near 5 s can expire before an idle worker sees it.
+- `stop()` must wake the thread, or a slower poll means a slower shutdown for the service.
+- A test that needs the fast pace must make its worker busy. The fleet drill offers a waiting probe for that.
+- Keep both intervals configurable. Tests pass small values.
+
+**Forgetting finished probes.** `engine.closed` is what stops a finished probe from being armed again. `_forget` drops an entry only when it was reported, is no longer offered, and its signed expiry passed at least 300 s ago, so a host clock that steps back cannot revive it. Refusals can go sooner, because an offered probe is checked again.
 
 ## When the other side misbehaves
 

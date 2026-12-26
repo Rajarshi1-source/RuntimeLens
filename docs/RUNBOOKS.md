@@ -1,7 +1,7 @@
 # Runbooks
 
 ## Stop everything now
-1. `python rl.py revoke <probe_id>`. Workers drop the probe at their next poll, normally within about a second.
+1. `python rl.py revoke <probe_id>`. Workers drop the probe at their next poll, normally within about a second. They poll every second while a probe is armed.
 2. Control plane unreachable: create `/tmp/runtimelens.kill` in the container (`RL_KILL_FILE`). A watchdog thread checks every 0.25 s and needs no network. Snapshots still in the worker are destroyed. An upload already on the wire completes.
 3. Do nothing: probes end at their signed expiry, and at the 15 s lease if workers cannot reach the control plane.
 
@@ -10,13 +10,15 @@ Run `python rl.py show <probe_id>` and read `workers`.
 
 | Worker state | Meaning | Next step |
 | --- | --- | --- |
-| (none) | No live worker on that release | `python rl.py targets`, compare release and fingerprint |
+| (none) | Approved less than 5 s ago, or no live worker on that release | Wait: an idle worker polls every 4 s. Then `python rl.py targets`, compare release and fingerprint |
 | `armed` | Waiting. The failure has not recurred on a matching subject | Check the subject reference in the error log. Widen the TTL, not the fields |
 | `waiting:target_busy` | Another probe holds this function | Revoke it, or wait for it to finish |
 | `refused:code_mismatch` | The function changed since the proposal, or the SDK was upgraded to v0.2.2 | Propose again against the current fingerprint |
 | `refused:*` (other) | Local verification failed | Treat `bad_signature` or `spec_changed_after_approval` as a security incident |
 | `overhead_breaker` | Too expensive | See below |
 | `control_plane_lost` | Lease ran out | Fix the control plane, propose again |
+
+`rl.py approve` waits up to 6 s for the live workers to answer. Reproduce the failure only after it returns, and check that they say `armed`. Do not approve a probe with a TTL near 5 s: it can expire before an idle worker has seen it.
 
 If workers are armed and the failure did recur, check `escrow_destroyed`, `escrow_dropped` and `capture_errors` in the worker counters.
 

@@ -18,7 +18,7 @@ This plan implements [`RuntimeLens_Implementation_Plan_REV2.md`](RuntimeLens_Imp
 - **The MVP inside the zips is real and works.** v0.2 with the v0.2.1 fixes passes its suite on CPython 3.12, 3.13 and 3.14 with PostgreSQL 18.7. Docker Compose, which Rev 2 lists as never run, built and passed the demo.
 - **15 further defects were found.** All are reproduced or shown directly in the files. Two are urgent: a large string in a captured local stalls the customer's request, and `export-test` can run captured text as code on the reviewer's laptop.
 - **All 15 are fixed**: 13 in v0.2.2 ([`docs/FIXES-v0.2.2.md`](docs/FIXES-v0.2.2.md)), D-12 in Phase 0 and D-11 in Phase 2. Phase 2 found and fixed one more, D-16 ([`docs/FIXES-v0.2.3.md`](docs/FIXES-v0.2.3.md)), and Phase 4 five more, D-17 to D-21 ([`docs/FIXES-v0.2.4.md`](docs/FIXES-v0.2.4.md)).
-- **Not built yet:** adaptive polling, tenant quotas, model evaluation, real identity, and the metrics that two SLOs need.
+- **Not built yet:** tenant quotas, model evaluation, real identity, and the metrics that two SLOs need.
 
 **Do these first, in this order:** Phase 0, Phase 1, Phase 2. Together they turn the zips into a public-ready repository with a CI badge. Everything after that can be reordered within the dependencies in [section 6](#6-phase-map).
 
@@ -84,7 +84,7 @@ Run in containers built from the pinned images, `python:3.14.11-slim` and `postg
 | Compose, `observe` profile | 17.1 | Written | Phase 2 |
 | Kubernetes manifests | 17.2 | Written | D-10, D-11, Phase 2 |
 | CI pipeline | 17.3 | Written | Phase 0, Phase 2 |
-| Adaptive polling (ADR-001) | 11.2 | Designed | Phase 5 |
+| Adaptive polling (ADR-001) | 11.2 | Tested | Phase 5, done |
 | Tenant quota | 21.5, 22 | Designed | Phase 6 |
 | OIDC, workload identity, mutual TLS | 14 | Designed | Phase 6 |
 | Arm and evidence latency SLIs | 4 | Target only, no metric | Phase 7 |
@@ -139,7 +139,7 @@ Found in Phase 4, all fixed in v0.2.4:
 | CI skips the Prometheus and correlation tests because the binaries are absent, so two "Tested" claims are not protected | `ci.yml` | Phase 2, done |
 | Uploads share the agent thread with sync. A hung control plane plus a full escrow can outlast the lease | `agent.py`, `_commit` | Phase 4, done: D-18 |
 | One tenant's housekeeping error stops the loop for the tenants after it | `app.py`, `tidy` | Phase 4, done: D-19 |
-| `closed`, `refused` and `reported` grow for the life of the process | `agent.py`, `engine.py` | Phase 5 |
+| `closed`, `refused` and `reported` grow for the life of the process | `agent.py`, `engine.py` | Phase 5, done |
 | Audit verification reads the whole chain under a 2 s timeout, and the chain is never trimmed | `store.py` | Phase 7 |
 | Removing the audit rows **and** the head looks like a new tenant: `intact`, 0 entries. Only the exported anchors reveal it | `store.py` | Phase 7 |
 | The production image also installs pytest, MCP and test tools | `Dockerfile` | Phase 2, done |
@@ -471,6 +471,12 @@ Then two from section 3.3:
 
 ## Phase 5: adaptive polling and performance evidence
 
+**Status: built on 26 December 2026 as v0.2.5, tested locally.** Tasks 5.1 to 5.6 are done; 5.7 is not. Decision and tables: [ADR-001](docs/ADR-001-adaptive-polling.md). Three things to know:
+
+- **Rev 2's sizing does not hold on this laptop.** It expects 2,000 idle workers on one core. They now send about 500 polls/s, and one core kept up with 400.
+- **Slower polling had two side effects:** `stop()` could wait 3.3 s for the next poll, and a failure reproduced right after `approve` was missed. Both are fixed.
+- **5.7 needs a second machine.** HTTP p99 stays "not established".
+
 **Goal.** Build ADR-001 (§11.2) and publish a before and after table.
 
 ### 5.1 Design
@@ -494,7 +500,7 @@ wait  = min(base * 2 ** min(failures, 4), lease_s / 2) * uniform(0.8, 1.2)
 
 **Decide the target first.** Idle arm latency becomes about the idle interval plus 20%, up to 6 s, against a 5 s SLO. Either choose 4 s, or relax the SLO for the first probe. **Recommendation: 4 s.** The target stays valid, and 2,000 idle workers still fall from 2,000 to 500 requests/s. Record the choice in the ADR.
 
-**This code is yours to write.** The acceptance tests are in the starter kit, Part 7. I confirmed that they fail today.
+**This code is yours to write.** You chose on 26 December 2026 to have it built first and to rewrite it yourself as rebuild step 3.7. In an interview, say that you rebuilt it. The acceptance tests are in the starter kit, Part 7.
 
 ### 5.2 Tasks
 
@@ -508,7 +514,7 @@ wait  = min(base * 2 ** min(failures, 4), lease_s / 2) * uniform(0.8, 1.2)
 | 5.6 | Rerun `micro.py` and `asgi_bench.py`. D-01 and D-09 changed the hot path, so the numbers in §19 describe older code |
 | 5.7 | HTTP p99: a separate load machine, at least 20 runs per condition, and a confidence interval. Without that, keep saying "not established" |
 
-**Accept when** the three polling tests and the full suite pass, the capacity table has before and after rows, and the ADR status reads "Implemented" with the interval you chose.
+**Accept when** the three polling tests and the full suite pass, the capacity table has before and after rows, and the ADR status reads "Implemented" with the interval you chose. **All met on 26 December 2026.**
 
 ---
 
@@ -671,7 +677,7 @@ D-06 raised the bar: a model that writes `1 == 1` now fails validation and falls
 | 1 | PostgreSQL 18, and no cache or broker | Settled in §8 and §9. Reopen only at the measured trigger |
 | 2 | Escrow before disclosure, signed approvals, no approve tool | Settled |
 | 3 | Default model | **Open, yours.** §16.1 recommends trying `gpt-6-luna` first and comparing it with `gpt-5.4-mini`. Until Phase 8 has data, `gpt-5.4-mini` stays the control and nothing switches |
-| 4 | Idle poll interval, 4 s or 5 s | **Open.** Recommended: 4 s |
+| 4 | Idle poll interval, 4 s or 5 s | **4 s**, as recommended. See [ADR-001](docs/ADR-001-adaptive-polling.md) |
 | 5 | First lab shortcut to remove | **Open.** Recommended: workload identity |
 | 6 | When to make the repository public | **Settled.** Public since 25 December 2026. The whole history, zips included, was scanned: no keys or tokens |
 | 7 | Archive Rev 1 and the zips, or delete them | Recommended: archive. They show how the design changed |
@@ -694,6 +700,8 @@ Rev 2 has **not** been edited. These lines are out of date or contradicted by a 
 | 13.1 | Four rows "not separately tested" | Tested | Phase 4 |
 | 13.1 | Retry storm: exponential backoff to half the lease, ± 20% jitter | Add: while the lease still runs, it also tries before the end, then at the normal pace (D-17) | Phase 4 |
 | 13.1, 14 | Kill switch | It stops disclosure too. A request already sent cannot be recalled | Phase 1 |
+| 4, 11.2 | Poll interval is 1 s ± 20%. ADR-001 is Designed, with 5 s when idle | 4 s when idle, 1 s when busy. Implemented, see `docs/ADR-001-adaptive-polling.md` | Phase 5 |
+| 11.3 | Heartbeats every 15 s are planned for 2,000 workers | Every 15 s, or when a counter or target changes, from v0.2.5 | Phase 5 |
 | 17.2 | No Kubernetes API access | One narrow exception, if option A is chosen | Phase 6 |
 | 17.1, 17.3 | Compose and the pipeline are Written, never run | Tested | Phase 2 |
 | 17.2 | No Prometheus in Kubernetes | `deploy/k8s-observe`, and the release is the image id | Phase 2 |

@@ -51,7 +51,8 @@ Read `references/benchmark-protocol.md` before running or changing a benchmark.
 | `micro.py` | What does one call of the hooked function cost? | Anything about threads or requests |
 | `asgi_bench.py` | CPU per request, without network noise | Latency, tail behaviour |
 | `http_bench.py` | Latency and CPU under real load | Small differences, on a noisy machine |
-| `sync.js` | Polls per second one replica can serve | |
+| `sync_bench.py` with `sync.js` | Polls per second one replica can serve, old version against new | The load of a real idle fleet |
+| `idle_bench.py` | Polls per idle worker, and the wait for the next one | Network and arming time |
 
 **What is known** (23 December 2026, two-core VM, CPython 3.14.6):
 
@@ -69,7 +70,9 @@ Read `references/benchmark-protocol.md` before running or changing a benchmark.
 
 ## Capacity and ADR-001
 
-One replica on one core serves about 400 polls/s at p99 6.8 ms. At 500 it is 39.7 ms, and at 600, 121 ms. Plan for 400. The next step is slower polling when idle, not a cache, because each poll also writes a heartbeat row that a cache would not remove.
+Plan for 400 polls/s per core. v0.2 on a two-core VM: p99 6.8 ms at 400, 39.7 ms at 500. v0.2.5 on the laptop: 42.2 ms at 400, and 500 is not sustained. Never mix the two machines.
+
+ADR-001 is built (`docs/ADR-001-adaptive-polling.md`). Idle workers poll every 4 s, so a core carries about 1,600 of them instead of 400. The saving is in the number of polls: one poll costs as much CPU as before. Compare two versions with `sync_bench.py`, `idle_bench.py` and `BEFORE=` for `asgi_bench.py`; they pair the runs.
 
 A scaling decision needs context, options, decision, consequence and status, plus a before and after table from the same machine.
 
