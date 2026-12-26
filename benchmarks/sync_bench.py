@@ -45,7 +45,7 @@ def one(tree):
     url = f"http://127.0.0.1:{port}"
     server = subprocess.Popen(
         ["taskset", "-c", "0", sys.executable, "-m", "uvicorn", "control_plane.app:app", "--port", str(port), "--log-level", "error"],
-        cwd=TREES[tree], env={**os.environ, "PYTHONPATH": ".", "RL_DSN": APP_DSN, "RL_PRINCIPALS": lab.principals_path},
+        cwd=TREES[tree], env={**os.environ, "PYTHONPATH": ".", "RL_DSN": APP_DSN, "RL_PRINCIPALS": lab.principals_path, "RL_WORKLOAD_AUTH": "static"},
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     def up():

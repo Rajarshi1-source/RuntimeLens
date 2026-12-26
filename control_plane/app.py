@@ -20,11 +20,15 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from runtimelens.spec import spec_hash, verify_approval
 
+from .identity import Unavailable, workload_reviewer
 from .slo import SloGuard
-from .store import Conflict, Store
+from .store import Conflict, EvidenceConflict, QuotaExceeded, Store
 
 log = logging.getLogger("runtimelens")
 RETENTION_S = int(os.getenv("RL_RETENTION_S", "3600"))
+LIMITS = {"max_open": int(os.getenv("RL_MAX_OPEN_PROBES", "20")), "per_hour": int(os.getenv("RL_MAX_PROPOSALS_PER_HOUR", "30"))}
+if min(LIMITS.values()) < 1:
+    raise SystemExit("RL_MAX_OPEN_PROBES and RL_MAX_PROPOSALS_PER_HOUR must be at least 1")
 ANCHORED: dict[str, str] = {}
 registry = CollectorRegistry()
 REQUESTS = Counter("rl_api_requests_total", "Control plane requests", ["route", "code"], registry=registry)
@@ -32,11 +36,16 @@ LATENCY = Histogram("rl_api_seconds", "Control plane latency", ["route"], regist
                     buckets=(.002, .005, .01, .025, .05, .1, .25, .5, 1, 2))
 DECISIONS = Counter("rl_decisions_total", "Probe decisions", ["action"], registry=registry)
 PERMITS = Counter("rl_permits_total", "Disclosure slot requests", ["outcome"], registry=registry)
+REFUSED = Counter("rl_quota_refusals_total", "Proposals over a limit", ["tenant", "limit"], registry=registry)
+CONFLICTS = Counter("rl_evidence_conflicts_total", "Second uploads with other content", ["tenant"], registry=registry)
 FLEET = Gauge("rl_fleet", "Fleet state from live workers", ["tenant", "what"], registry=registry)
 
 
 def load_principals() -> dict:
-    """sha256(token) -> {tenant, name, role}. Replace with OIDC and TokenReview outside the lab."""
+    """sha256(token), or the name of a Kubernetes service account -> {tenant, name, role, service}.
+
+    People still use static tokens. Replace those with OIDC outside the lab.
+    """
     with open(os.environ["RL_PRINCIPALS"], encoding="utf-8") as handle:
         return json.load(handle)
 
@@ -81,7 +90,8 @@ async def lifespan(app):
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     logging.getLogger("psycopg.pool").setLevel(logging.ERROR)
     app.state.principals = load_principals()
-    app.state.store = Store(os.environ["RL_DSN"])
+    app.state.reviewer = workload_reviewer()
+    app.state.store = Store(os.environ["RL_DSN"], **LIMITS)
     app.state.store.open()
     app.state.guard = SloGuard()
     task = asyncio.create_task(housekeeping(app))
@@ -92,7 +102,7 @@ async def lifespan(app):
     app.state.store.close()
 
 
-app = FastAPI(title="RuntimeLens control plane", version="0.2.5", lifespan=lifespan)
+app = FastAPI(title="RuntimeLens control plane", version="0.2.6", lifespan=lifespan)
 
 
 @app.middleware("http")
@@ -116,12 +126,32 @@ class Principal(BaseModel):
     tenant: str
     name: str
     role: Literal["investigator", "reviewer", "workload"]
+    service: str | None = None                         # a workload may speak only for this one
+    pod: uuid.UUID | None = None
+
+    def process(self, boot_id: uuid.UUID) -> uuid.UUID:
+        """A worker chooses its boot_id, so mix in the pod that the cluster vouched for. Then it can reach only rows,
+        permits and evidence of its own pod, whatever it sends."""
+        return uuid.uuid5(self.pod, str(boot_id)) if self.pod else boot_id
+
+
+def pod_owner(state, token: str) -> dict | None:
+    try:
+        owner = state.reviewer.review(token)
+    except Unavailable:                                # 503 and not 401: a worker gives up on a 4xx
+        raise HTTPException(503, "cannot check the token now", headers={"Retry-After": "2"}) from None
+    found = owner and state.principals.get(owner[0])
+    if not found or found["role"] != "workload" or not found.get("service"):
+        return None
+    return {**found, "pod": owner[1]}
 
 
 def allow(*roles):
     def check(request: Request, authorization: Annotated[str, Header()] = "") -> Principal:
-        digest = hashlib.sha256(authorization.removeprefix("Bearer ").encode()).hexdigest()
-        found = request.app.state.principals.get(digest)
+        state, token = request.app.state, authorization.removeprefix("Bearer ")
+        found = state.principals.get(hashlib.sha256(token.encode()).hexdigest())
+        if state.reviewer and (found is None or found["role"] == "workload"):      # the shared lab token is worth nothing here
+            found = pod_owner(state, token) if "workload" in roles else None
         if found is None:
             raise HTTPException(401, "unknown principal")
         if found["role"] not in roles:
@@ -140,8 +170,11 @@ class Strict(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+SERVICE = "^[a-z0-9][a-z0-9_-]{0,79}$"                  # it is formatted into a PromQL query in slo.py
+
+
 class Proposal(Strict):
-    service: str = Field(max_length=80)
+    service: str = Field(pattern=SERVICE)
     release: str = Field(max_length=120)
     target: str = Field(max_length=200)
     fingerprint: str = Field(pattern="^[0-9a-f]{64}$")
@@ -167,7 +200,7 @@ class Revoke(Strict):
 
 class Sync(Strict):
     boot_id: uuid.UUID
-    service: str = Field(max_length=80)
+    service: str = Field(pattern=SERVICE)
     release: str = Field(max_length=120)
     python: str = Field(max_length=40)
     targets: list[dict] = Field(max_length=100)
@@ -222,7 +255,11 @@ def propose(request: Request, body: Proposal, who: Investigator):
         raise HTTPException(422, "field outside the service policy")
     spec = {"v": 1, "probe_id": str(uuid.uuid4()), "tenant": who.tenant, "requester": who.name,
             **body.model_dump(), "fields": sorted(set(body.fields))}
-    request.app.state.store.create(who.tenant, spec, spec_hash(spec))
+    try:
+        request.app.state.store.create(who.tenant, spec, spec_hash(spec))
+    except QuotaExceeded as error:                     # a metric, not an audit entry: a loop would grow the chain
+        REFUSED.labels(who.tenant, error.limit).inc()
+        raise HTTPException(429, str(error), headers={"Retry-After": str(error.retry_s)}) from None
     DECISIONS.labels("propose").inc()
     return {"probe_id": spec["probe_id"], "state": "pending", "spec": spec, "spec_sha256": spec_hash(spec)}
 
@@ -277,13 +314,15 @@ def audit_verify(request: Request, who: Reviewer):
 
 @app.post("/v1/agent/sync")
 def agent_sync(request: Request, body: Sync, who: Workload):
-    data = body.model_dump()
+    if who.service and who.service != body.service:
+        raise HTTPException(403, "this identity belongs to another service")
+    data = {**body.model_dump(), "boot_id": who.process(body.boot_id)}
     return {"probes": request.app.state.store.sync(who.tenant, data)}
 
 
 @app.post("/v1/agent/permits", status_code=201)
 def agent_permit(request: Request, body: PermitRequest, who: Workload):
-    slot = request.app.state.store.grant(who.tenant, body.probe_id, body.event_id, body.boot_id)
+    slot = request.app.state.store.grant(who.tenant, body.probe_id, body.event_id, who.process(body.boot_id), who.service)
     PERMITS.labels("granted" if slot else "refused").inc()
     if slot is None:
         raise HTTPException(409, "no disclosure slot")
@@ -295,8 +334,13 @@ def agent_evidence(request: Request, body: Evidence, who: Workload):
     if len(json.dumps(body.values)) > 8192 or not all(
             re.fullmatch("withheld|hash|length|decimal", k) for v in body.values.values() if isinstance(v, dict) for k in v):
         raise HTTPException(422, "invalid evidence")
-    if not request.app.state.store.add_evidence(who.tenant, body.model_dump(), RETENTION_S):
-        raise HTTPException(409, "permit, state or fields do not match")
+    data = {**body.model_dump(), "boot_id": who.process(body.boot_id)}
+    try:
+        if not request.app.state.store.add_evidence(who.tenant, data, RETENTION_S):
+            raise HTTPException(409, "permit, state or fields do not match")
+    except EvidenceConflict:
+        CONFLICTS.labels(who.tenant).inc()
+        raise
     return {"stored": True}
 
 

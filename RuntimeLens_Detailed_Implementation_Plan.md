@@ -18,7 +18,7 @@ This plan implements [`RuntimeLens_Implementation_Plan_REV2.md`](RuntimeLens_Imp
 - **The MVP inside the zips is real and works.** v0.2 with the v0.2.1 fixes passes its suite on CPython 3.12, 3.13 and 3.14 with PostgreSQL 18.7. Docker Compose, which Rev 2 lists as never run, built and passed the demo.
 - **15 further defects were found.** All are reproduced or shown directly in the files. Two are urgent: a large string in a captured local stalls the customer's request, and `export-test` can run captured text as code on the reviewer's laptop.
 - **All 15 are fixed**: 13 in v0.2.2 ([`docs/FIXES-v0.2.2.md`](docs/FIXES-v0.2.2.md)), D-12 in Phase 0 and D-11 in Phase 2. Phase 2 found and fixed one more, D-16 ([`docs/FIXES-v0.2.3.md`](docs/FIXES-v0.2.3.md)), and Phase 4 five more, D-17 to D-21 ([`docs/FIXES-v0.2.4.md`](docs/FIXES-v0.2.4.md)).
-- **Not built yet:** tenant quotas, model evaluation, real identity, and the metrics that two SLOs need.
+- **Not built yet:** model evaluation, OIDC for people, mutual TLS, and the metrics that two SLOs need.
 
 **Do these first, in this order:** Phase 0, Phase 1, Phase 2. Together they turn the zips into a public-ready repository with a CI badge. Everything after that can be reordered within the dependencies in [section 6](#6-phase-map).
 
@@ -72,7 +72,7 @@ Run in containers built from the pinned images, `python:3.14.11-slim` and `postg
 | Attach (D4) | 6.7 | Tested on Linux | Kubernetes: Designed |
 | Planner and judge (D5) | 16.3 | Tested, with gaps | D-06 |
 | SLO guard (D6) | 13.2 | Tested on 23 December | D-11, D-14 |
-| REST API and roles | 7.2 | Tested | D-03, quota, real identity |
+| REST API and roles | 7.2 | Tested | OIDC for people |
 | MCP tools, no approve tool | 7.3 | Tested over stdio | None |
 | Schema, slot race, row-level security, audit chain | 8 | Tested | Migrations, retention policy |
 | Trace and log correlation | 15 | Tested on 23 December | Run it in CI |
@@ -85,8 +85,9 @@ Run in containers built from the pinned images, `python:3.14.11-slim` and `postg
 | Kubernetes manifests | 17.2 | Written | D-10, D-11, Phase 2 |
 | CI pipeline | 17.3 | Written | Phase 0, Phase 2 |
 | Adaptive polling (ADR-001) | 11.2 | Tested | Phase 5, done |
-| Tenant quota | 21.5, 22 | Designed | Phase 6 |
-| OIDC, workload identity, mutual TLS | 14 | Designed | Phase 6 |
+| Tenant quota | 21.5, 22 | Tested | Phase 6, done |
+| Workload identity | 14 | Tested | Phase 6, done |
+| OIDC, mutual TLS | 14 | Designed | Not scheduled |
 | Arm and evidence latency SLIs | 4 | Target only, no metric | Phase 7 |
 | Public replay of v0.2 | 17.5 | Shows v0.1 | Phase 9 |
 
@@ -520,6 +521,12 @@ wait  = min(base * 2 ** min(failures, 4), lease_s / 2) * uniform(0.8, 1.2)
 
 ## Phase 6: quota and real identity
 
+**Status: built on 26 December 2026 as v0.2.6, tested locally, a real kind cluster included.** All tasks are done. Details: [FIXES-v0.2.6.md](docs/FIXES-v0.2.6.md). Three things differ from the text below:
+
+- The query finds the probe that has to go before there is room, instead of counting. The same query then gives the wait for `Retry-After`.
+- The boot id is mixed with the pod id on the server, so nothing about pods had to be stored.
+- Row-level security already hides other tenants' probes from the count. The filter in the query is the second layer.
+
 ### 6.1 Tenant quota
 
 **Contract.** At most `RL_MAX_OPEN_PROBES` pending plus active probes per tenant, 20 by default. Over the limit: 429 with `Retry-After`.
@@ -678,7 +685,7 @@ D-06 raised the bar: a model that writes `1 == 1` now fails validation and falls
 | 2 | Escrow before disclosure, signed approvals, no approve tool | Settled |
 | 3 | Default model | **Open, yours.** §16.1 recommends trying `gpt-6-luna` first and comparing it with `gpt-5.4-mini`. Until Phase 8 has data, `gpt-5.4-mini` stays the control and nothing switches |
 | 4 | Idle poll interval, 4 s or 5 s | **4 s**, as recommended. See [ADR-001](docs/ADR-001-adaptive-polling.md) |
-| 5 | First lab shortcut to remove | **Open.** Recommended: workload identity |
+| 5 | First lab shortcut to remove | **Workload identity**, as recommended. Built in v0.2.6 |
 | 6 | When to make the repository public | **Settled.** Public since 25 December 2026. The whole history, zips included, was scanned: no keys or tokens |
 | 7 | Archive Rev 1 and the zips, or delete them | Recommended: archive. They show how the design changed |
 
@@ -696,13 +703,15 @@ Rev 2 has **not** been edited. These lines are out of date or contradicted by a 
 | 2 (row 11), 6.4 | The fingerprint covers bytecode, constants and names | Also nested functions, constant order and line layout, from v0.2.2 (D-05). The `policy.py` comment "a changed body never matches" is only true from then on | Phase 1 |
 | 6.5 | `Decimal` comes out as a scalar | It comes out as `{"decimal": "..."}`. Add the new `withheld` reasons | Phase 1 |
 | 6.8 | SDK is under 800 lines | About 830 lines after hardening | Phase 1 |
-| 7.2 | No 429 | Quota response | Phase 6 |
+| 7.2 | No 429 | Quota response, and 409 for a second upload with other content. `service` accepts lower case letters, digits, `-` and `_` only | Phase 6 |
+| 14 | One shared workload token | Pod tokens in Kubernetes. The shared token is left for the Compose lab, behind `RL_WORKLOAD_AUTH=static` | Phase 6 |
 | 13.1 | Four rows "not separately tested" | Tested | Phase 4 |
 | 13.1 | Retry storm: exponential backoff to half the lease, ± 20% jitter | Add: while the lease still runs, it also tries before the end, then at the normal pace (D-17) | Phase 4 |
 | 13.1, 14 | Kill switch | It stops disclosure too. A request already sent cannot be recalled | Phase 1 |
 | 4, 11.2 | Poll interval is 1 s ± 20%. ADR-001 is Designed, with 5 s when idle | 4 s when idle, 1 s when busy. Implemented, see `docs/ADR-001-adaptive-polling.md` | Phase 5 |
 | 11.3 | Heartbeats every 15 s are planned for 2,000 workers | Every 15 s, or when a counter or target changes, from v0.2.5 | Phase 5 |
-| 17.2 | No Kubernetes API access | One narrow exception, if option A is chosen | Phase 6 |
+| 17.2 | No Kubernetes API access | One exception: the control plane may create TokenReviews, nothing else | Phase 6 |
+| 22 | No tenant quota | 20 open probes per tenant, 30 proposals per requester and hour | Phase 6 |
 | 17.1, 17.3 | Compose and the pipeline are Written, never run | Tested | Phase 2 |
 | 17.2 | No Prometheus in Kubernetes | `deploy/k8s-observe`, and the release is the image id | Phase 2 |
 | 18 | psycopg 3.3.10 current; 3.14.11, Grafana and kind not run | 3.3.11 available; all three ran | Phase 2 |

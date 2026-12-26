@@ -7,7 +7,7 @@ import httpx
 import psycopg
 import pytest
 
-from control_plane.store import Conflict, Store
+from control_plane.store import Conflict, EvidenceConflict, Store
 from runtimelens.spec import spec_hash
 from tests.conftest import APP_DSN, OWNER_DSN, TARGET, Lab
 
@@ -71,6 +71,43 @@ def test_evidence_needs_a_matching_permit(store, lab):
     assert store.add_evidence(lab.tenant, evidence(spec, slot, event, boot), 60)
     assert store.add_evidence(lab.tenant, evidence(spec, slot, event, boot), 60)     # duplicate delivery
     assert len(store.evidence(lab.tenant, spec["probe_id"], "t")) == 1
+
+
+@pytest.mark.parametrize("change", [{"values": {"cached_rev": 2, "active_rev": 1}}, {"trace_id": "b" * 32}])
+def test_a_second_upload_with_other_content_is_recorded(store, lab, change):
+    """The first copy stays. A different one means a bug or a tampered worker, and used to vanish without a word."""
+    spec, event, boot = active(store, lab), str(uuid.uuid4()), str(uuid.uuid4())
+    slot = store.grant(lab.tenant, spec["probe_id"], event, boot)
+    first = evidence(spec, slot, event, boot)
+    assert store.add_evidence(lab.tenant, first, 60)
+    entries = store.verify_audit(lab.tenant)["entries"]
+    for _ in range(3):
+        with pytest.raises(EvidenceConflict):
+            store.add_evidence(lab.tenant, {**first, **change}, 60)
+    assert store.verify_audit(lab.tenant) == {**store.verify_audit(lab.tenant), "intact": True, "entries": entries + 1}
+    assert {"state": "evidence_conflict", "count": 1} in store.probe(lab.tenant, spec["probe_id"])["workers"]
+    with store.tx(lab.tenant) as conn:
+        last = conn.execute("SELECT canon FROM audit WHERE tenant_id=%s ORDER BY seq DESC LIMIT 1", (lab.tenant,)).fetchone()
+    assert '"evidence_conflict"' in last["canon"] and "cached_rev" not in last["canon"]      # names no value
+    assert store.add_evidence(lab.tenant, first, 60)                                         # a true repeat is still fine
+    assert store.evidence(lab.tenant, spec["probe_id"], "t")[0]["payload"] == first["values"]
+
+
+@pytest.mark.parametrize("name,good", [("checkout", True), ("a-b_2", True), ("Checkout", False), ("", False), ("-a", False),
+                                       ('x"} or vector(1) #', False), ("checkout\n", False), ("a" * 81, False)])
+def test_service_names_are_plain(name, good):
+    """The name is formatted into a Prometheus query."""
+    from pydantic import ValidationError
+    from control_plane.app import Proposal, Sync
+    sync = {"boot_id": uuid.uuid4(), "release": "v1", "python": "3", "targets": [], "states": {}, "counters": {}}
+    ask = {"release": "v1", "target": TARGET, "fingerprint": "a" * 64, "event": "raise", "subject_ref": "a" * 24,
+           "fields": ["x"], "purpose": "unit test"}
+    for model, body in ((Sync, sync), (Proposal, ask)):
+        if good:
+            assert model(service=name, **body).service == name
+        else:
+            with pytest.raises(ValidationError):
+                model(service=name, **body)
 
 
 def test_revoked_probe_grants_and_stores_nothing(store, lab):

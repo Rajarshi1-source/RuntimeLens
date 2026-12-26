@@ -2,9 +2,28 @@
 
 Raw output is in `benchmarks/results/`.
 
+## v0.2.6, 26 December 2026
+
+Same setup, run locally. Limits on proposals, and workers that prove who they are: [FIXES-v0.2.6.md](FIXES-v0.2.6.md). CI has not run on it yet.
+
+| Check | Result |
+| --- | --- |
+| Full suite, CPython 3.14.11 | 186 passed, 3 skipped, in two parts (`tests-v0.2.6-3.14.11.txt`). The three need real telemetry servers and passed in `tests/telemetry.sh` |
+| Same suite, 3.13.18 and 3.12.16 | 185 passed, 4 skipped: the same three, and attach |
+| 20 proposals at once, two replicas, limit 5 | 5 accepted, 15 refused with a 429 |
+| Real Kubernetes API server, kind v0.33.0 | A pod's own token works for its own service only. The shared lab token, a token made for no pod and a token for the Kubernetes API are refused. The control plane may create token reviews, but not read secrets, list pods or make tokens (`system-v0.2.6.txt`) |
+| Token of a deleted pod | Refused by every replica 68 s after the pod was gone, one run. Answers are remembered for 60 s |
+| Can the tests fail? | 23 breaks were planted and 22 were caught. The other removed a tenant filter that row-level security applies again (`quota-identity-breaks.txt`) |
+| Hourly limit with 200,000 old probes | 67.064 ms without the new index, 0.109 ms with it, one query plan each |
+| Compose, base and `observe` profile | Smoke test, SLO guard baseline and dashboard check passed |
+| Diagnosis gate | Unchanged: 200 correct including 80 correct abstentions, exposure 7 of 23 |
+
+- The kind run used the code just before the index was added. Everything else in it is the same.
+- One drill failed once on 3.12, in the first full run: 5.18 s between polls with a 5 s lease. On a busy machine the cost breaker had ended the probe, so the worker was idle and had no probe to lose. The drill now switches the breaker off and requires the probe to stay armed. That part of the suite was then run again on all three Pythons and passed.
+
 ## v0.2.5, 26 December 2026
 
-Same setup, run locally. Idle workers poll less often: [FIXES-v0.2.5.md](FIXES-v0.2.5.md) and [ADR-001](ADR-001-adaptive-polling.md). CI has not run on it yet.
+Same setup, run locally. Idle workers poll less often: [FIXES-v0.2.5.md](FIXES-v0.2.5.md) and [ADR-001](ADR-001-adaptive-polling.md). CI passed on pull request 6, kind included.
 
 | Check | Result |
 | --- | --- |
@@ -32,7 +51,7 @@ Same setup, run locally. Idle workers poll less often: [FIXES-v0.2.5.md](FIXES-v
 
 ## v0.2.4, 26 December 2026
 
-Same setup, run locally. This release adds the failure drills of plan section 13.1 and fixes what they found: [FIXES-v0.2.4.md](FIXES-v0.2.4.md). CI has not run on it yet.
+Same setup, run locally. This release adds the failure drills of plan section 13.1 and fixes what they found: [FIXES-v0.2.4.md](FIXES-v0.2.4.md). CI passed on pull request 5, kind included.
 
 | Check | Result |
 | --- | --- |
@@ -148,4 +167,4 @@ One replica on one core, 500 distinct workers polling (`sync-capacity.json`): p9
 
 ## Not run
 
-Attach inside Kubernetes. The `release-replay` job and the EC2 switch. HTTP latency on any version after v0.2. kind on v0.2.4 and v0.2.5, by hand. No language model was called.
+Attach inside Kubernetes. The `release-replay` job and the EC2 switch. HTTP latency on any version after v0.2. kind on v0.2.4 and v0.2.5, outside CI. A Kubernetes cluster with more than one node, or a managed one. No language model was called.

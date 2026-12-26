@@ -22,6 +22,29 @@ Run `python rl.py show <probe_id>` and read `workers`.
 
 If workers are armed and the failure did recur, check `escrow_destroyed`, `escrow_dropped` and `capture_errors` in the worker counters.
 
+## A proposal gets a 429
+The text names the limit and the wait.
+
+| Text | Meaning | Next step |
+| --- | --- | --- |
+| `open probes, the most allowed` | The whole team shares this limit, so one looping agent can block everyone | `rl_quota_refusals_total` shows how often. Look at the latest probes for a repeated requester, stop that agent, then revoke its probes. Pending ones expire after 15 minutes |
+| `proposals in an hour` | One requester filed too many. Nobody else is affected | Find out why it loops. Raise the limit only if the work is real |
+
+Set `RL_MAX_OPEN_PROBES` and `RL_MAX_PROPOSALS_PER_HOUR` to the same value on every replica.
+
+## Workers disappear after a deployment
+Look at `rl_api_requests_total{route="/v1/agent/sync"}` by `code`.
+
+| Code | Meaning | Next step |
+| --- | --- | --- |
+| 401 | The token is not accepted | Is the service account in `principals.json`, with `role`, `tenant` and `service`? Is the token mounted with the audience `runtimelens`? |
+| 403 | The account belongs to another service than the policy file names | Make the two agree |
+| 422 | Often a service name with capitals, dots or spaces | Rename it in the policy file |
+| 503 | The control plane cannot ask Kubernetes, or has no database | Its log says `token review failed`. `HTTPError 403` means the ClusterRoleBinding is missing |
+
+## `evidence_conflict` in the worker list
+A worker sent two different snapshots for one slot. The first is kept. This is a bug or a tampered worker: treat that pod as suspect, and find it through the audit entry of the same name.
+
 ## A field says `withheld`
 The worker refused to send that one value. The rest of the snapshot is good.
 

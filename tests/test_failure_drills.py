@@ -240,6 +240,7 @@ def test_worker_killed_after_a_grant_burns_the_slot(lab, spawn):
 def test_hung_uploads_do_not_starve_sync(lab):
     """Permits hang and the escrow is full, but polling works. The worker must keep its lease."""
     lab.policy.lease_s = 5
+    lab.policy.max_overhead_ratio = 100                # a busy machine can trip the breaker. Then the worker is idle and has no lease
     spec, syncs, hang = lab.spec(), [], threading.Event()
     reply = json.dumps({"probes": [{"spec": spec, "approval": lab.sign(spec)}]}).encode()
 
@@ -262,7 +263,7 @@ def test_hung_uploads_do_not_starve_sync(lab):
                 time.sleep(0.05)
             gaps = [b - a for a, b in zip(syncs, syncs[1:])]
             print(f"{len(syncs)} syncs, longest gap {max(gaps, default=10):.1f} s, closed {agent.engine.closed}")
-            assert "control_plane_lost" not in agent.engine.closed.values()
+            assert spec["probe_id"] in agent.engine.probes and not agent.engine.closed
             assert max(gaps) < lab.policy.lease_s
         finally:
             hang.set()

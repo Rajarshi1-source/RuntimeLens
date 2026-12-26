@@ -1,3 +1,19 @@
+# May ask whose token this is (TokenReview), and nothing else. Workers' tokens cannot be checked without it.
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: control-plane}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: {name: runtimelens-token-review}
+rules: [{apiGroups: [authentication.k8s.io], resources: [tokenreviews], verbs: [create]}]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: {name: runtimelens-token-review}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: runtimelens-token-review}
+subjects: [{kind: ServiceAccount, name: control-plane, namespace: runtimelens}]
+---
 apiVersion: v1
 kind: Service
 metadata: {name: control-plane}
@@ -15,7 +31,8 @@ spec:
   template:
     metadata: {labels: {app: control-plane}}
     spec:
-      automountServiceAccountToken: false
+      serviceAccountName: control-plane
+      automountServiceAccountToken: true          # the only pod with access to the Kubernetes API
       securityContext: {runAsNonRoot: true, runAsUser: 10001, fsGroup: 10001, seccompProfile: {type: RuntimeDefault}}
       topologySpreadConstraints:
         - {maxSkew: 1, topologyKey: kubernetes.io/hostname, whenUnsatisfiable: ScheduleAnyway, labelSelector: {matchLabels: {app: control-plane}}}
@@ -28,6 +45,7 @@ spec:
             - {name: RL_DB_PASSWORD, valueFrom: {secretKeyRef: {name: rl-db, key: password}}}
             - {name: RL_DSN, value: "postgresql://rl_app:$(RL_DB_PASSWORD)@db:5432/postgres"}
             - {name: RL_PRINCIPALS, value: /config/principals.json}
+            - {name: RL_WORKLOAD_AUTH, value: kubernetes}
           volumeMounts: [{name: config, mountPath: /config, readOnly: true}]
           securityContext: {readOnlyRootFilesystem: true, allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
           readinessProbe: {httpGet: {path: /readyz, port: 8080}, periodSeconds: 5}      # needs the database

@@ -1,6 +1,7 @@
 """PostgreSQL repository. One short transaction per operation, tenant set locally in each."""
 import hashlib
 import json
+import math
 import time
 from contextlib import contextmanager
 
@@ -15,8 +16,19 @@ class Conflict(Exception):
     """The request is valid but the current state does not allow it."""
 
 
+class EvidenceConflict(Conflict):
+    """A second upload for one slot with other content. The first copy stays."""
+
+
+class QuotaExceeded(Exception):
+    def __init__(self, limit: str, message: str, wait_s: float):
+        self.limit, self.retry_s = limit, max(1, math.ceil(wait_s))
+        super().__init__(f"{message} Retry in {self.retry_s} s, or ask your team which probe can be revoked.")
+
+
 class Store:
-    def __init__(self, dsn: str, max_size=8):
+    def __init__(self, dsn: str, max_size=8, max_open=20, per_hour=30):
+        self.max_open, self.per_hour = max_open, per_hour
         self.pool = ConnectionPool(dsn, min_size=1, max_size=max_size, open=False, timeout=2,
                                    kwargs={"row_factory": dict_row, "options":
                                            "-c statement_timeout=2000 -c lock_timeout=1000"})
@@ -77,8 +89,28 @@ class Store:
         return {"intact": True, "entries": expected, "head": previous}
 
     # -- operators -------------------------------------------------------------------------------
+    def _check_quota(self, conn, tenant, requester):
+        """Counting reads other rows, which READ COMMITTED does not protect. So one proposal per tenant at a time.
+
+        Each query finds the row that has to go before there is room again, which also says when that will be.
+        """
+        conn.execute("SELECT pg_advisory_xact_lock(hashtextextended('quota:' || %s, 0))", (tenant,))
+        blocker = conn.execute(                        # expires_at, because housekeeping marks expired probes late
+            """SELECT extract(epoch FROM expires_at-now())::float AS wait FROM probe
+               WHERE tenant_id=%s AND state IN ('pending','active') AND expires_at>now()
+               ORDER BY expires_at DESC OFFSET %s LIMIT 1""", (tenant, self.max_open - 1)).fetchone()
+        if blocker:
+            raise QuotaExceeded("open", f"This tenant has {self.max_open} open probes, the most allowed.", blocker["wait"])
+        blocker = conn.execute(
+            """SELECT extract(epoch FROM created_at+interval '1 hour'-now())::float AS wait FROM probe
+               WHERE tenant_id=%s AND requester=%s AND created_at>now()-interval '1 hour'
+               ORDER BY created_at DESC OFFSET %s LIMIT 1""", (tenant, requester, self.per_hour - 1)).fetchone()
+        if blocker:
+            raise QuotaExceeded("hourly", f"{requester} filed {self.per_hour} proposals in an hour, the most allowed.", blocker["wait"])
+
     def create(self, tenant, spec, digest):
         with self.tx(tenant) as conn:
+            self._check_quota(conn, tenant, spec["requester"])
             conn.execute(
                 """INSERT INTO probe (tenant_id,id,service,release,spec,spec_sha256,requester,hit_cap,expires_at)
                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s, now()+interval '15 minutes')""",
@@ -158,17 +190,21 @@ class Store:
             if body["states"]:
                 conn.cursor().executemany(
                     """INSERT INTO ack (tenant_id,probe_id,boot_id,state)
-                       SELECT %s,%s,%s,%s WHERE EXISTS (SELECT FROM probe WHERE tenant_id=%s AND id=%s)
+                       SELECT %s,%s,%s,%s WHERE EXISTS (SELECT FROM probe WHERE tenant_id=%s AND id=%s AND service=%s)
                        ON CONFLICT (tenant_id,probe_id,boot_id) DO UPDATE SET state=excluded.state, at=now()
                        WHERE ack.state<>excluded.state""",
-                    [(tenant, p, body["boot_id"], s, tenant, p) for p, s in body["states"].items()])
+                    [(tenant, p, body["boot_id"], s, tenant, p, body["service"]) for p, s in body["states"].items()])
             return conn.execute(
                 """SELECT spec, approval FROM probe WHERE tenant_id=%s AND service=%s AND release=%s
                    AND state='active' AND expires_at>now()""",
                 (tenant, body["service"], body["release"])).fetchall()
 
-    def grant(self, tenant, probe_id, event_id, boot_id) -> int | None:
+    def grant(self, tenant, probe_id, event_id, boot_id, service=None) -> int | None:
+        """service: the one this caller may speak for. A probe never changes its service, so reading it first is safe."""
         with self.tx(tenant) as conn:
+            if service and not conn.execute("SELECT FROM probe WHERE tenant_id=%s AND id=%s AND service=%s",
+                                            (tenant, probe_id, service)).rowcount:
+                return None
             slot = conn.execute("SELECT grant_slot(%s,%s,%s,%s) AS slot",
                                 (tenant, probe_id, event_id, boot_id)).fetchone()["slot"]
             if slot is not None:
@@ -186,12 +222,22 @@ class Store:
                 (tenant, body["probe_id"], body["slot"], body["event_id"], body["boot_id"])).fetchone()
             if row is None or set(body["values"]) != set(row["fields"]):
                 return False
-            conn.execute(
+            stored = conn.execute(
                 """INSERT INTO evidence VALUES (%s,%s,%s,%s,%s,to_timestamp(%s),%s,
                           now()+make_interval(secs => %s)) ON CONFLICT DO NOTHING""",
                 (tenant, body["probe_id"], body["slot"], body["event_id"], body["trace_id"],
-                 body["captured_at"], Jsonb(body["values"]), retention_s))
-            return True
+                 body["captured_at"], Jsonb(body["values"]), retention_s)).rowcount
+            same = stored or conn.execute(
+                "SELECT FROM evidence WHERE tenant_id=%s AND event_id=%s AND trace_id=%s AND payload=%s",
+                (tenant, body["event_id"], body["trace_id"], Jsonb(body["values"]))).rowcount
+            # Shown with the workers' answers, under the event's id. Audited once, or a loop would grow the chain.
+            if not same and conn.execute(
+                    "INSERT INTO ack (tenant_id,probe_id,boot_id,state) VALUES (%s,%s,%s,'evidence_conflict') ON CONFLICT DO NOTHING",
+                    (tenant, body["probe_id"], body["event_id"])).rowcount:
+                self.audit(conn, tenant, "agent:" + str(body["boot_id"])[:8], "evidence_conflict", body["probe_id"], slot=body["slot"])
+        if not same:                                   # after the commit, or the record would be rolled back
+            raise EvidenceConflict("other evidence is already stored for this slot")
+        return True
 
     # -- housekeeping ----------------------------------------------------------------------------
     def housekeep(self, tenant) -> dict:

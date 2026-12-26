@@ -84,7 +84,7 @@ def spawn(tmp_path):
         process = subprocess.Popen(
             [sys.executable, "-m", "uvicorn", target, "--host", "127.0.0.1", "--port", str(port),
              "--log-level", "warning"], stdout=log, stderr=log,
-            env={**os.environ, "RL_KILL_FILE": str(tmp_path / "kill"), **env})
+            env={**os.environ, "RL_KILL_FILE": str(tmp_path / "kill"), "RL_WORKLOAD_AUTH": "static", **env})
         process.log, process.port, process.url = log, port, f"http://127.0.0.1:{port}"
         running.append(process)
         import httpx

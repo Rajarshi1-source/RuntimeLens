@@ -48,6 +48,9 @@ def init(_):
     principals = {hashlib.sha256(t.encode()).hexdigest(): {"tenant": "demo", "name": names[r], "role": r}
                   for r, t in tokens.items()}
     next(p for p in principals.values() if p["role"] == "reviewer")["public_key"] = public
+    # In Kubernetes a worker is known by its service account. deploy/k8s creates this one.
+    principals["system:serviceaccount:runtimelens:checkout"] = {"tenant": "demo", "name": "checkout", "role": "workload",
+                                                                "service": "checkout"}
     salt = secrets.token_hex(16)
     save("principals.json", principals)
     save("reviewer.key", private)

@@ -12,6 +12,14 @@ Matches v0.2. Contents: [Identities](#identities) · [Role matrix](#role-matrix)
 
 Only reviewers have `public_key`. Workers hold their **own** copy of trusted reviewer keys in `policy.json`. The two copies are independent on purpose: changing the server's copy does not make a worker trust a new key.
 
+A workload in Kubernetes is keyed by its account name instead, and must name its service:
+
+```json
+{"system:serviceaccount:runtimelens:checkout": {"tenant": "demo", "name": "checkout", "role": "workload", "service": "checkout"}}
+```
+
+`RL_WORKLOAD_AUTH` is `kubernetes` or `static`, without a default. With `kubernetes` the static workload token is refused.
+
 Send `Authorization: Bearer <token>`.
 
 ## Role matrix
@@ -35,7 +43,7 @@ Workers seen in the last 30 s, grouped: `service`, `release`, `python`, `workers
 
 | Field | Rule |
 | --- | --- |
-| `service`, `release` | Up to 80 and 120 characters. Must match a live worker |
+| `service`, `release` | `^[a-z0-9][a-z0-9_-]{0,79}$` and up to 120 characters. Must match a live worker |
 | `target`, `fingerprint` | Must match what that worker reported |
 | `event` | `return`, `raise` or `line` |
 | `line_offset` | Required for `line`, forbidden otherwise. Offset from the `def` line |
@@ -45,7 +53,7 @@ Workers seen in the last 30 s, grouped: `service`, `release`, `python`, `workers
 | `hit_cap` | 1 to 20, default 3. Same note |
 | `purpose` | 8 to 300 characters |
 
-Returns `probe_id`, `state`, `spec`, `spec_sha256`. Errors: 409 no live worker runs that code; 422 field outside policy, or an unknown field in the body. A pending proposal expires after 15 minutes.
+Returns `probe_id`, `state`, `spec`, `spec_sha256`. Errors: 409 no live worker runs that code; 422 field outside policy, or an unknown field in the body; 429 over a limit, with `Retry-After`. A pending proposal expires after 15 minutes.
 
 ### `GET /v1/probes`, `GET /v1/probes/{id}`
 The second adds `workers`: how many processes report each state.
@@ -80,7 +88,7 @@ Limits: 100 targets, 500 states, 40 counters. Returns `{"probes": [{"spec": {}, 
 `probe_id`, `event_id`, `boot_id` → `{"slot": 1}`. 409 when no slot is left or the probe is not active. The same `event_id` and `boot_id` always return the same slot.
 
 ### `POST /v1/agent/evidence` → 201
-Adds `slot`, `trace_id` (32 hex), `captured_at`, `values`. 409 unless the permit belongs to this worker, is under 60 s old, the probe is active or exhausted, and the keys equal the approved fields exactly. 422 above 8 KiB or with an unknown wrapper key. A repeat is accepted and stored once.
+Adds `slot`, `trace_id` (32 hex), `captured_at`, `values`. 409 unless the permit belongs to this worker, is under 60 s old, the probe is active or exhausted, and the keys equal the approved fields exactly. 422 above 8 KiB or with an unknown wrapper key. A repeat is accepted and stored once. A second upload with other content gets 409, one audit entry and the state `evidence_conflict`.
 
 Value shapes: a JSON scalar, `{"withheld": reason}`, `{"hash": hex}` or `{"length": n}`. v0.2.1 adds `{"decimal": "500.00"}` for amounts. Deploy the control plane before the workers: an older one answers 422 to the new shape and the snapshot is destroyed.
 
@@ -137,9 +145,8 @@ Assume prompt injection succeeds, then check that the outcome is still acceptabl
 
 ## Hardening list
 
-1. OIDC for people, projected service account tokens for workloads, mutual TLS.
-2. Quotas on pending plus active probes and on proposal rate.
-3. Restrict `service` to a safe character set. It is formatted into a PromQL query in `slo.py`, and today only a worker token can introduce a new name.
-4. Alert on a second evidence upload whose content differs. Today it is ignored silently.
-5. Ship audit heads to storage the database administrator cannot change.
-6. Bind `boot_id` to a pod identity.
+Done in v0.2.6: pod identity bound to `boot_id`, quotas, safe service names, and a record of conflicting uploads.
+
+1. OIDC for people, mutual TLS.
+2. An alert on `rl_evidence_conflicts_total`. Today it is only a metric.
+3. Ship audit heads to storage the database administrator cannot change.

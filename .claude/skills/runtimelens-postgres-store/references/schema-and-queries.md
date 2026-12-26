@@ -160,7 +160,7 @@ Then deploy code that writes it. Make it `NOT NULL` one release later, once no o
 
 ## Tenant quota recipe
 
-Not in v0.2. Counting and inserting without a lock lets concurrent proposals all pass. Inside the transaction that creates the probe, before the insert:
+Built in v0.2.6 as `Store._check_quota`. Counting and inserting without a lock lets concurrent proposals all pass. Inside the transaction that creates the probe, before the insert. The code reads the limit-th newest row instead of a count, because that row also tells how long to wait:
 
 ```sql
 SELECT pg_advisory_xact_lock(hashtextextended('quota:' || current_setting('rl.tenant'), 0));
