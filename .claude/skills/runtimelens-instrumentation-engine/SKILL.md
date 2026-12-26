@@ -41,16 +41,20 @@ Source of truth: `runtimelens/` in the repository, plan sections 6.2, 6.5, 6.7. 
 
 **`resolve_code` never imports.** Importing would run module code in production. Worse, a module already loaded as `__main__` would be imported a second time, and the probe would arm on a copy nobody calls. A target that is not in `sys.modules` reports `waiting:target_not_loaded`.
 
+**`by_code` is keyed by `id(code)`.** Code objects compare by content and ignore the file name, so a copied function would count as the original. The probe holds the code object, so the id cannot be reused.
+
 **Tool ids 3 and 4 only.** 0, 1, 2 and 5 are reserved for debuggers, coverage, profilers and optimisers. If both are taken, `start()` returns False and the app runs without probes.
 
 ## Safe capture
 
 Reading `order.total` with `getattr` can run a property: a query, a lock, a side effect. So:
 
-- Use `inspect.getattr_static`. Refuse anything whose type defines `__get__`, except `__slots__` members, which are read through the C descriptor.
+- Use `inspect.getattr_static`. Refuse anything whose type defines `__get__` (looked up in the MRO dictionaries: `hasattr` on a type runs its metaclass), except `__slots__` members, which are read through the C descriptor.
 - Use `type(x) is dict`, not `isinstance`. A subclass can override `__getitem__`.
 - Never call `repr`, `str`, `==`, `bool` or a serialiser on an unknown object. Check `type(value)` first.
 - Return only `int`, `float`, `bool`, `str`, `None`, and `Decimal` wrapped as `{"decimal": "500.00"}`. v0.2 returned it as plain text, and the judge then compared amounts alphabetically. If `minimise` has no `"decimal"` wrapper, that bug is still there.
+- Never do arithmetic on a `Decimal`, `normalize()` included. It rounds to the service's context and sets flags there. Work on the digits.
+- A path through `None` is a gap (`not_present`), not the value `None`.
 - Record a gap as `{"withheld": reason}`. A silent omission looks like "the value was empty" and misleads the diagnosis.
 - On 3.13 and later `frame.f_locals` is a write-through proxy. Read from it, never write to it or keep it, and `del frame` when done.
 

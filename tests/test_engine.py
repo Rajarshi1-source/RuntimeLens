@@ -1,6 +1,7 @@
 import asyncio
 import sys
 import time
+import types
 
 import pytest
 
@@ -157,6 +158,44 @@ def test_never_imports_a_module_to_find_a_target(lab, rig):
     assert rig.engine.arm(lab.spec(target="antigravity:fly", fields=["x"]), 60) == "target_not_loaded"
     assert "antigravity" not in sys.modules
     assert {"target": "antigravity:fly", "error": "KeyError"} in rig.engine.describe_targets()
+
+
+def test_equal_code_in_two_files_is_two_targets(lab, rig, monkeypatch):
+    """Code objects compare by content, without the file name. A copied helper took the place of the original."""
+    source = "def check(total):\n    net = total - 10\n    if net < 0:\n        raise ValueError(net)\n    return net\n"
+    codes, specs = {}, {}
+    for name in ("billing_a", "billing_b"):
+        module = types.ModuleType(name)
+        exec(compile(source, f"{name}.py", "exec"), module.__dict__)
+        monkeypatch.setitem(sys.modules, name, module)
+        codes[name] = module.check.__code__
+        lab.policy.targets[f"{name}:check"] = {"fields": {"net": {}}}
+        specs[name] = lab.spec("ada" if name == "billing_a" else "bob", target=f"{name}:check", fields=["net"],
+                               fingerprint=fingerprint(codes[name]))
+    monkeypatch.setattr(sys.modules["billing_b"], "alias", sys.modules["billing_b"].check, raising=False)
+    lab.policy.targets["billing_b:alias"] = {"fields": {"net": {}}}
+    assert codes["billing_a"] == codes["billing_b"] and codes["billing_a"] is not codes["billing_b"]
+
+    def call(user, name, total):
+        handle = rig.engine.enter(subject_ref("salt", user), "a" * 32)
+        try:
+            sys.modules[name].check(total)
+        except ValueError:
+            pass
+        finally:
+            rig.engine.exit(handle)
+        rig.now += 1
+    assert [rig.engine.arm(s, 60) for s in specs.values()] == [None, None]
+    same = lab.spec("eve", target="billing_b:alias", fields=["net"], fingerprint=fingerprint(codes["billing_b"]))
+    assert rig.engine.arm(same, 60) == "target_busy"            # still one probe per function
+    for user, name, total in (("ada", "billing_a", 1), ("bob", "billing_b", 2), ("ada", "billing_b", 3), ("bob", "billing_a", 4)):
+        call(user, name, total)
+    seen = [(e["probe_id"], e["values"]["net"]) for e in rig.events]
+    assert seen == [(specs["billing_a"]["probe_id"], -9), (specs["billing_b"]["probe_id"], -8)]      # each inside its own scope
+    rig.engine.disarm(specs["billing_a"]["probe_id"], "done")
+    call("bob", "billing_b", 5)                                 # ending one leaves the other armed
+    assert rig.events[2]["values"] == {"net": -5}
+    assert rig.engine.counts["capture_errors"] == 0
 
 
 async def async_target(total):

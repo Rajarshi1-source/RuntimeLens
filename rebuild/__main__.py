@@ -31,7 +31,7 @@ STEPS = {
                 "Engine._on_line", "Engine._on_return", "_raise_lines"], tests=[
                     f"{ENGINE}::{t}" for t in ("test_captures_locals_at_the_raise", "test_return_and_line_events",
                     "test_policy_is_a_ceiling", "test_a_line_disabled_by_one_probe_works_for_the_next",
-                    "test_never_imports_a_module_to_find_a_target")]),
+                    "test_never_imports_a_module_to_find_a_target", "test_equal_code_in_two_files_is_two_targets")]),
     "3.2": dict(file="runtimelens/engine.py", kit=2, names=["Engine._index", "Engine.enter", "Engine.exit", "Engine._observe",
                 "Engine._charge", "Engine.sweep"], tests=[ENGINE]),
     "3.3": dict(file="runtimelens/capture.py", kit=3, names=["_step", "read", "minimise", "snapshot"], tests=[

@@ -15,6 +15,7 @@ _SECRET = re.compile(
     r"eyJ[A-Za-z0-9_-]{8,}\.|AKIA[0-9A-Z]{12,}|-----BEGIN|gh[pousr]_[A-Za-z0-9]{20,}"
     r"|\bsk-[A-Za-z0-9_-]{16,}|[^@\s]{1,64}@[^@\s]{1,255}\.[a-z]{2,}", re.I)
 _MISSING = object()
+_mro, _names = type.__dict__["__mro__"].__get__, type.__dict__["__dict__"].__get__      # past any metaclass
 
 
 def _luhn(digits: str) -> bool:
@@ -25,6 +26,25 @@ def _luhn(digits: str) -> bool:
             n = n * 2 - 9 if n > 4 else n * 2
         total += n
     return total % 10 == 0
+
+
+def _digits(text: str) -> tuple:
+    """A number as sign, digits and power of ten: 5, 5.0 and 5.00 are ("", "5", 0). It works on the text, because
+    arithmetic on a Decimal rounds to the service's own context and sets flags there."""
+    number, _, power = text.lower().partition("e")
+    whole, _, part = number.lstrip("-").partition(".")
+    digits = (whole + part).lstrip("0")
+    kept = digits.rstrip("0")
+    if not kept:
+        return "", "0", 0                              # 0, -0 and 0E+15
+    return "-" * number.startswith("-"), kept, int(power or 0) - len(part) + len(digits) - len(kept)
+
+
+def _looks_like_card(text: str) -> bool:
+    """The whole part only. With the cents, one ordinary amount in ten would pass the check digit."""
+    _, digits, power = _digits(text)
+    size = len(digits) + power
+    return 13 <= size <= 19 and _luhn((digits + "0" * power)[:size])
 
 
 def looks_secret(text: str) -> bool:
@@ -53,7 +73,7 @@ def _step(owner, name: str):
             return value.__get__(owner)
         except AttributeError:
             return _MISSING
-    if hasattr(type(value), "__get__"):
+    if any("__get__" in _names(base) for base in _mro(type(value))):       # hasattr would ask the metaclass
         raise PermissionError("computed attribute")
     return value
 
@@ -62,8 +82,8 @@ def read(frame_locals, path: str):
     head, *rest = path.split(".")
     value = frame_locals[head] if head in frame_locals else _MISSING
     for name in rest:
-        if value is _MISSING or value is None:
-            break
+        if value is _MISSING or value is None:         # no order, so no order.total: a gap, not a None
+            return _MISSING
         value = _step(value, name)
     return value
 
@@ -77,14 +97,13 @@ def minimise(value, action: str, key: bytes):
         if not value.is_finite():
             return {"withheld": "not_finite"}
         text = str(value)
-        if action == "hash":
-            text = format(value.normalize(), "f")      # 5.0 and 5.00 are the same amount
-        if len(text) > MAX_TEXT:
+        if len(text) > (MAX_HASHED if action == "hash" else MAX_TEXT):
             return {"withheld": "too_long"}
         if action == "raw":
-            return {"withheld": "secret_pattern"} if looks_secret(text) else {"decimal": text}
-        value, kind = text, str
-    if value is not None and kind not in (int, float, bool, str):
+            return {"withheld": "secret_pattern"} if _looks_like_card(text) else {"decimal": text}
+        if action == "length":
+            return {"length": len(text)}
+    if value is not None and kind not in (int, float, bool, str, decimal.Decimal):
         return {"withheld": "unsupported_type"}
     if kind is int and value.bit_length() > 63:
         return {"withheld": "too_large"}
@@ -97,8 +116,12 @@ def minimise(value, action: str, key: bytes):
     if kind is float and value in (float("inf"), float("-inf")):
         return {"withheld": "not_finite"}
     if action == "hash":                               # equality without disclosure, per-probe key
-        return {"hash": hmac.new(key, f"{kind.__name__}:{value}".encode(), hashlib.sha256).hexdigest()[:16]}
-    if kind in (str, int) and looks_secret(str(value)):
+        name = kind.__name__
+        if kind in (int, float, decimal.Decimal):      # one name and one spelling per number, as the judge compares them
+            exact = int(value) if kind is float and value.is_integer() else value
+            name, value = "number", "{}{}e{}".format(*_digits(str(exact)))
+        return {"hash": hmac.new(key, f"{name}:{value}".encode(), hashlib.sha256).hexdigest()[:16]}
+    if kind is str and looks_secret(value) or kind in (int, float) and _looks_like_card(str(value)):
         return {"withheld": "secret_pattern"}
     if kind is float and value != value:
         return "NaN"

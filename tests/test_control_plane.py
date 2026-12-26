@@ -6,10 +6,11 @@ import uuid
 import httpx
 import psycopg
 import pytest
+from psycopg.conninfo import make_conninfo
 
 from control_plane.store import Conflict, EvidenceConflict, Store
 from runtimelens.spec import spec_hash
-from tests.conftest import APP_DSN, OWNER_DSN, TARGET, Lab
+from tests.conftest import APP_DSN, OWNER_DSN, TARGET, Lab, wait_for
 
 pytestmark = pytest.mark.skipif(not APP_DSN, reason="PostgreSQL not configured")
 
@@ -55,6 +56,41 @@ def test_100_workers_race_for_3_slots(store, lab):
     assert store.grant(lab.tenant, spec["probe_id"], event, boot) == slot
     assert store.grant(lab.tenant, spec["probe_id"], event, str(uuid.uuid4())) is None
     assert store.probe(lab.tenant, spec["probe_id"])["state"] == "exhausted"
+
+
+def allocated(store, lab, spec):
+    with store.tx(lab.tenant) as conn:
+        return conn.execute("SELECT allocated FROM probe WHERE tenant_id=%s AND id=%s", (lab.tenant, spec["probe_id"])).fetchone()["allocated"]
+
+
+@pytest.mark.parametrize("hit_cap,other_probe", [(1, False), (3, False), (3, True)])
+def test_one_event_asked_for_by_many_requests_gets_one_slot(store, lab, hit_cap, other_probe):
+    """A worker that gives up waiting asks again while its first request still runs. That was a 500. No luck needed:
+    the first transaction stays open until all the others wait for it."""
+    first, event, boot, results = active(store, lab, hit_cap=hit_cap), str(uuid.uuid4()), str(uuid.uuid4()), []
+    second, name = active(store, lab) if other_probe else first, "race-" + event[:8]
+    others = Store(make_conninfo(APP_DSN, application_name=name), max_size=8)
+    others.open()
+    others.pool.resize(8, 8)
+    others.pool.wait()
+
+    def ask():
+        try:
+            results.append(others.grant(lab.tenant, second["probe_id"], event, boot))
+        except Exception as error:
+            results.append(type(error).__name__)
+    threads = [threading.Thread(target=ask) for _ in range(8)]
+    try:
+        with psycopg.connect(OWNER_DSN, autocommit=True) as watch, store.tx(lab.tenant) as conn:
+            assert conn.execute("SELECT grant_slot(%s,%s,%s,%s) AS s", (lab.tenant, first["probe_id"], event, boot)).fetchone()["s"] == 1
+            [t.start() for t in threads]
+            waiting = "SELECT count(*) FROM pg_stat_activity WHERE application_name=%s AND wait_event_type='Lock'"
+            wait_for(lambda: watch.execute(waiting, (name,)).fetchone()[0] == 8, seconds=0.8)       # lock_timeout is 1 s
+        [t.join() for t in threads]
+    finally:
+        others.close()
+    assert results == [None if other_probe else 1] * 8                    # an event belongs to one probe
+    assert allocated(store, lab, first) == 1 and allocated(store, lab, second) == (0 if other_probe else 1)
 
 
 def evidence(spec, slot, event, boot, **changes):

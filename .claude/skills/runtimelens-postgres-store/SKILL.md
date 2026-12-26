@@ -21,7 +21,7 @@ READ COMMITTED is enough *because* the condition is on the row being updated. A 
 
 **Filter by tenant anyway.** Row-level security is the backstop for a forgotten `WHERE`, not a reason to leave it out.
 
-**Lock order: probe, then permit, then audit head.** `audit` takes the head row `FOR UPDATE`, so call it last. Locking in another order can deadlock with a grant.
+**Lock order: event (advisory), probe, permit, audit head.** `grant_slot` locks the event first, so the same event asked for twice at once gives one slot and not a `UniqueViolation`. That lock does not protect the cap: the guarded `UPDATE` does. `audit` takes the head row `FOR UPDATE`, so call it last. Locking in another order can deadlock with a grant.
 
 **Keep transactions short.** `statement_timeout` is 2 s and `lock_timeout` 1 s. Never make a network call inside `tx`.
 

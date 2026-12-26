@@ -1,0 +1,60 @@
+Six parts, run at the same time. PostgreSQL 18.7.
+
+Python 3.13.18
+................                                                         [100%]
+16 passed in 60.84s (0:01:00)
+
+Python 3.13.18
+........s.ss                                                             [100%]
+=========================== short test summary info ============================
+SKIPPED [1] tests/test_end_to_end.py:231: PEP 768 needs Python 3.14
+SKIPPED [2] tests/test_end_to_end.py:304: no Prometheus binary
+9 passed, 3 skipped in 73.34s (0:01:13)
+
+Python 3.13.18
+.........                                                                [100%]
+9 passed in 18.97s
+
+Python 3.13.18
+s.........................                                               [100%]
+=========================== short test summary info ============================
+SKIPPED [1] tests/test_correlation.py:18: telemetry stack not running
+25 passed, 1 skipped in 28.28s
+
+Python 3.13.18
+.............................................................            [100%]
+61 passed in 42.27s
+
+Python 3.13.18
+........................................................................ [ 31%]
+........................................................................ [ 62%]
+........................................................................ [ 93%]
+................                                                         [100%]
+232 passed in 15.60s
+
+python -m diagnosis.evals
+{
+  "cases": 200,
+  "seed": 7,
+  "fields_captured": [
+    "active_rev",
+    "cached_currency",
+    "cached_rev",
+    "discount",
+    "order.currency",
+    "rule_cap"
+  ],
+  "exposure": 7,
+  "capture_everything_exposure": 23,
+  "planner": {
+    "correct": 200,
+    "wrong_cause": 0,
+    "abstained": 80
+  },
+  "first_guess": {
+    "correct": 40,
+    "wrong_cause": 160,
+    "abstained": 0
+  }
+}
+exit code 0

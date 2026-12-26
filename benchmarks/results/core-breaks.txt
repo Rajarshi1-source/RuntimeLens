@@ -1,0 +1,54 @@
+Can the v0.2.9 tests fail? 19 breaks, planted one at a time in a copy of v0.2.9, each with a database of its own. CPython 3.14.11, PostgreSQL 18.7.
+The number is the weakness. Columns: break | result | tests that failed
+The first attempt at "bool counts as a number" changed nothing, because the text "True" is never read as a number. This is the corrected break.
+
+1: hasattr asks the metaclass | 1 failed, 112 passed | test_never_runs_a_metaclass
+1: only the type itself, not its parents | 1 failed, 112 passed | test_never_runs_a_metaclass
+2, 3: normalize() in the service's context | 2 failed, 111 passed | test_different_things_have_different_hashes test_hashing_an_amount_ignores_the_decimal_context_of_the_service
+2: flags are set, the hash is right | 1 failed, 112 passed | test_hashing_an_amount_ignores_the_decimal_context_of_the_service
+3: rounds in a copy of the context | 2 failed, 111 passed | test_different_things_have_different_hashes test_hashing_an_amount_ignores_the_decimal_context_of_the_service
+4: a path through None gives None | 1 failed, 112 passed | test_a_path_through_none_is_a_gap_and_not_a_value
+5: floats are not checked | 3 failed, 110 passed | test_card_numbers_stored_as_a_number_are_withheld x3
+5: Decimal checked as text | 5 failed, 108 passed | test_card_numbers_stored_as_a_number_are_withheld x5
+5: cents count as digits of a card | 4 failed, 109 passed | test_card_numbers_stored_as_a_number_are_withheld test_ordinary_amounts_stay_visible x3
+6: the type name is hashed | 8 failed, 105 passed | test_the_same_number_has_the_same_hash x8
+6: 5.00 keeps its zeros | 7 failed, 106 passed | test_the_same_number_has_the_same_hash x5 test_hashing_an_amount_ignores_the_decimal_context_of_the_service test_hashed_amounts_match_when_equal
+6: minus zero differs | 1 failed, 112 passed | test_the_same_number_has_the_same_hash
+6: bool counts as a number | 1 failed, 112 passed | test_different_things_have_different_hashes
+7: found by equality again | 1 failed, 112 passed | test_equal_code_in_two_files_is_two_targets
+8: grant_slot without the lock | 2 failed, 33 passed | test_one_event_asked_for_by_many_requests_gets_one_slot x2
+8: the migration forgets the lock | 2 failed, 3 passed, 13 deselected | test_an_upgraded_database_equals_a_new_one x2
+8: the migration may wait for ever | 1 failed, 4 passed, 13 deselected | test_every_migration_gives_up_early_and_the_last_one_is_required
+8: the new release accepts the old function | 2 failed, 3 passed, 13 deselected | test_every_migration_gives_up_early_and_the_last_one_is_required test_a_replica_is_not_ready_before_the_migration
+8: the migration forgets its version | 3 failed, 2 passed, 13 deselected | test_an_upgraded_database_equals_a_new_one x2 test_a_replica_is_not_ready_before_the_migration
+none: nothing undone | 148 passed |
+
+Can test_100_workers_race_for_3_slots still fail with the new grant_slot? CPython 3.13.18, PostgreSQL 18.7, 10 runs of each.
+none: the real function. 3.5a: SELECT, then UPDATE to the value read plus one. 3.5b: SELECT, then UPDATE allocated = allocated + 1.
+"Lock" is the new advisory lock on the event.
+
+none              10 passed
+3.5a, lock kept   10 failed UniqueViolation
+3.5a, lock gone   10 failed UniqueViolation
+3.5b, lock kept   10 failed CheckViolation
+3.5b, lock gone   10 failed CheckViolation
+
+The rebuild workbench on the new grant_slot, step 3.5, CPython 3.12.16, in a throwaway repository, without the starter kit part:
+blanked: 9 failed, 12 passed. The original put back: refused. A changed version: 21 passed. The same version without the lock: 2 failed.
+
+v0.2.8 on a version 2 database after 003_grant_slot.sql (control plane, quota and end-to-end tests), CPython 3.12.16: 36 passed, 3 skipped.
+
+None and negative constants in hypotheses, 27 December 2026: 11 breaks in diagnosis/planner.py. CPython 3.14.11, tests/test_diagnosis.py and tests/test_model_eval.py.
+
+None next to any comparison | 2 failed, 86 passed | test_expressions_are_data_not_code x2
+None anywhere, also in arithmetic | 3 failed, 85 passed | test_expressions_are_data_not_code x3
+None refused again | 18 failed, 70 passed | test_none_and_negative_constants x16 test_none_needs_the_field_it_is_compared_with test_model_output_is_validated_and_falls_back
+minus before anything | 3 failed, 85 passed | test_expressions_are_data_not_code x3
+minus before True | 1 failed, 87 passed | test_expressions_are_data_not_code
+any sign counts as minus | 2 failed, 86 passed | test_expressions_are_data_not_code x2
+the minus is lost | 6 failed, 82 passed | test_none_and_negative_constants x6
+negative constants refused again | 12 failed, 76 passed | test_none_and_negative_constants x10 test_none_needs_the_field_it_is_compared_with test_model_output_is_validated_and_falls_back
+a gap counts as None | 24 failed, 64 passed | test_abstains test_none_and_negative_constants x21 test_asking_outside_the_policy_is_counted_and_refused test_the_judge_sees_only_what_was_captured
+a withheld value counts as None | 3 failed, 85 passed | test_abstains test_none_and_negative_constants x2
+a hash is compared with None | 2 failed, 86 passed | test_none_and_negative_constants x2
+nothing undone | 88 passed |

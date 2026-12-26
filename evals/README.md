@@ -61,5 +61,5 @@ The first command files the same probe as without `--shadow`, then sends the sou
 
 ## Known limits
 
-- A hypothesis cannot say `x == None` or use a negative constant such as `-5`. One such test makes the whole answer invalid, for any model. Decide on this **before** recording.
+- A hypothesis may say `x == None` and use a negative constant such as `-5`, since v0.2.9. `x is None`, `x < None` and `-x` are refused, and one such test makes the whole answer invalid, for any model.
 - 30 incidents show large differences only.

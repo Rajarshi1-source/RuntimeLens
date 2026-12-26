@@ -31,6 +31,7 @@ COMMIT;
 ## grant_slot
 
 ```sql
+PERFORM pg_advisory_xact_lock(hashtextextended('event:' || t || ':' || e, 0));
 UPDATE probe SET allocated = allocated + 1,
                  state = CASE WHEN allocated + 1 >= hit_cap THEN 'exhausted' ELSE state END
  WHERE tenant_id = t AND id = p AND state = 'active'
@@ -41,7 +42,7 @@ RETURNING allocated INTO s;
 
 - `clock_timestamp()`, not `now()`. `now()` is fixed when the transaction starts, so a transaction that waited for a lock could grant on an expired probe.
 - `NOT EXISTS` makes a retry fall through to the lookup that returns the original slot.
-- Two copies of the *same* event racing can both pass `NOT EXISTS`. The unique constraint stops the second, its transaction rolls back including the increment, and the agent retries.
+- Two copies of the *same* event racing could both pass `NOT EXISTS`, because the second one's snapshot is older than the permit. Until v0.2.8 the unique constraint stopped it with a 500. The advisory lock makes it wait, and the next statement has a new snapshot. Locking and checking in one statement would not work.
 
 ## The race, broken on purpose
 
