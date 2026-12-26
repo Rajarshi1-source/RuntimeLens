@@ -163,6 +163,14 @@ def test_checkout_does_not_reject_valid_order():
     assert price >= 0''')
 
 
+def audit(args):
+    seq, _, digest = (args.point or "").partition(":")
+    found = call("reviewer", "GET", "/v1/audit/verify", params={"seq": seq, "hash": digest} if args.point else None)
+    if found["intact"]:                                # keep it outside the database, and start there next time
+        found["checkpoint"] = f"{int(seq or 0) + found['entries']}:{found['head']}"
+    show(found)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(required=True)
@@ -188,7 +196,7 @@ def main():
     add("show", lambda a: show(call("investigator", "GET", f"/v1/probes/{a.probe}")), "probe")
     add("evidence", lambda a: show(call("investigator", "GET", f"/v1/probes/{a.probe}/evidence")), "probe")
     add("revoke", lambda a: show(call("reviewer", "POST", f"/v1/probes/{a.probe}/revoke", json={})), "probe")
-    add("audit", lambda a: show(call("reviewer", "GET", "/v1/audit/verify")))
+    add("audit", audit).add_argument("--from", dest="point", metavar="SEQ:HASH", help="a checkpoint from an audit_anchor log line")
     args = parser.parse_args()
     args.run(args)
 

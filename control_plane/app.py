@@ -12,7 +12,8 @@ from contextlib import asynccontextmanager, suppress
 from typing import Annotated, Literal
 
 import psycopg
-from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, PlainTextResponse
 from prometheus_client import CollectorRegistry, Counter, Gauge, Histogram, generate_latest
 from psycopg_pool import PoolTimeout
@@ -22,7 +23,7 @@ from runtimelens.spec import spec_hash, verify_approval
 
 from .identity import Unavailable, workload_reviewer
 from .slo import SloGuard
-from .store import Conflict, EvidenceConflict, QuotaExceeded, Store
+from .store import GENESIS, SCHEMA, Conflict, EvidenceConflict, QuotaExceeded, Store
 
 log = logging.getLogger("runtimelens")
 RETENTION_S = int(os.getenv("RL_RETENTION_S", "3600"))
@@ -38,6 +39,14 @@ DECISIONS = Counter("rl_decisions_total", "Probe decisions", ["action"], registr
 PERMITS = Counter("rl_permits_total", "Disclosure slot requests", ["outcome"], registry=registry)
 REFUSED = Counter("rl_quota_refusals_total", "Proposals over a limit", ["tenant", "limit"], registry=registry)
 CONFLICTS = Counter("rl_evidence_conflicts_total", "Second uploads with other content", ["tenant"], registry=registry)
+# Both targets are 99% within 5 s, so 5 must be a bucket. No labels: then the series exist before the first event.
+ARM = Histogram("rl_arm_seconds", "From the approval until a worker says armed", registry=registry,
+                buckets=(.5, 1, 2, 3, 4, 5, 6, 8, 10, 15, 30, 60, 300))
+NOT_ARM = Counter("rl_arm_excluded_total", "Armed, but not a measure of speed", ["reason"], registry=registry)
+EVIDENCE = Histogram("rl_evidence_seconds", "From the capture until its evidence is stored", registry=registry,
+                     buckets=(.05, .1, .25, .5, 1, 2, 3, 5, 10, 30, 60))
+SKEW = Counter("rl_clock_skew_total", "Snapshots from the future, counted as 0 s", registry=registry)
+GUARD_UP = Gauge("rl_slo_guard_up", "1 if Prometheus answered this replica's last check", registry=registry)
 FLEET = Gauge("rl_fleet", "Fleet state from live workers", ["tenant", "what"], registry=registry)
 
 
@@ -60,7 +69,8 @@ async def housekeeping(app):
 
 
 def tidy(store: Store, guard: SloGuard):
-    guard = guard.for_one_pass()                       # ask Prometheus once per service and window
+    guard, answers = guard.for_one_pass()              # ask Prometheus once per service and window
+    GUARD_UP.set(answers)                              # each pass, because without probes nobody would notice
     for tenant in store.tenants():
         try:
             tidy_tenant(store, guard, tenant)
@@ -102,7 +112,7 @@ async def lifespan(app):
     app.state.store.close()
 
 
-app = FastAPI(title="RuntimeLens control plane", version="0.2.6", lifespan=lifespan)
+app = FastAPI(title="RuntimeLens control plane", version="0.2.7", lifespan=lifespan)
 
 
 @app.middleware("http")
@@ -217,7 +227,7 @@ class PermitRequest(Strict):
 class Evidence(PermitRequest):
     slot: int = Field(ge=1, le=20)
     trace_id: str = Field(pattern="^[0-9a-f]{32}$")
-    captured_at: float
+    captured_at: float = Field(allow_inf_nan=False)   # infinity would spoil the sum of rl_evidence_seconds
     values: dict[str, dict[str, str | int] | bool | int | float | str | None] = Field(max_length=12)
 
 
@@ -228,7 +238,11 @@ def healthz():
 
 @app.get("/readyz")
 def readyz(request: Request):
-    request.app.state.store.ping()
+    version = request.app.state.store.schema_version()
+    if version < SCHEMA:                               # so a rollout stops here, and the old replicas keep serving
+        problem = f"the database has schema version {version}, this release needs {SCHEMA}: apply control_plane/migrations"
+        log.error("not ready: %s", problem)
+        raise HTTPException(503, problem)
     return {"ready": True}
 
 
@@ -308,8 +322,12 @@ def evidence(request: Request, probe_id: uuid.UUID, who: Operator):
 
 
 @app.get("/v1/audit/verify")
-def audit_verify(request: Request, who: Reviewer):
-    return request.app.state.store.verify_audit(who.tenant)
+def audit_verify(request: Request, who: Reviewer, seq: Annotated[int, Query(ge=0, lt=2**63)] = 0,
+                 hash: Annotated[str, Query(pattern="^[0-9a-f]{64}$")] = GENESIS):
+    """seq and hash: a checkpoint from an audit_anchor log line. The chain is checked from there."""
+    if (seq == 0) != (hash == GENESIS):
+        raise HTTPException(422, "a checkpoint needs both seq and hash")
+    return request.app.state.store.verify_audit(who.tenant, seq, hash)
 
 
 @app.post("/v1/agent/sync")
@@ -317,7 +335,14 @@ def agent_sync(request: Request, body: Sync, who: Workload):
     if who.service and who.service != body.service:
         raise HTTPException(403, "this identity belongs to another service")
     data = {**body.model_dump(), "boot_id": who.process(body.boot_id)}
-    return {"probes": request.app.state.store.sync(who.tenant, data)}
+    return {"probes": request.app.state.store.sync(who.tenant, data, arm_seen)}
+
+
+def arm_seen(outcome: str, seconds: float):
+    if outcome == "counted":
+        ARM.observe(seconds)
+    else:
+        NOT_ARM.labels(outcome).inc()
 
 
 @app.post("/v1/agent/permits", status_code=201)
@@ -336,12 +361,23 @@ def agent_evidence(request: Request, body: Evidence, who: Workload):
         raise HTTPException(422, "invalid evidence")
     data = {**body.model_dump(), "boot_id": who.process(body.boot_id)}
     try:
-        if not request.app.state.store.add_evidence(who.tenant, data, RETENTION_S):
-            raise HTTPException(409, "permit, state or fields do not match")
+        outcome = request.app.state.store.add_evidence(who.tenant, data, RETENTION_S)
     except EvidenceConflict:
         CONFLICTS.labels(who.tenant).inc()
         raise
+    if outcome is None:
+        raise HTTPException(409, "permit, state or fields do not match")
+    if outcome == "stored":                            # a retry is the same snapshot
+        took = time.time() - body.captured_at          # two clocks. A worker that lags looks slow, one that is ahead looks fast
+        SKEW.inc(took < 0)
+        EVIDENCE.observe(max(0, took))
     return {"stored": True}
+
+
+@app.exception_handler(RequestValidationError)
+def malformed(_request, error):
+    """FastAPI's own answer repeats the input. Infinity in it cannot be encoded, so the answer became a 500 and a retry."""
+    return JSONResponse({"detail": [{k: e[k] for k in ("type", "loc", "msg")} for e in error.errors()]}, 422)
 
 
 @app.exception_handler(psycopg.DataError)

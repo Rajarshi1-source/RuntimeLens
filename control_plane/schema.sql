@@ -1,5 +1,8 @@
--- RuntimeLens v0.2 schema. PostgreSQL 18. Run as the owner; the service connects as rl_app.
+-- RuntimeLens schema, version 2. PostgreSQL 18. Run as the owner in an empty database; the service connects as rl_app.
+-- An existing database gets the files in control_plane/migrations instead. Both ways must give the same result.
 BEGIN;
+CREATE TABLE schema_version (version int PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now());
+INSERT INTO schema_version VALUES (2);      -- /readyz refuses to serve on an older one, see store.SCHEMA
 CREATE TABLE tenant (id text PRIMARY KEY);
 
 CREATE TABLE worker (                       -- last contact from each application process
@@ -11,6 +14,7 @@ CREATE TABLE worker (                       -- last contact from each applicatio
   targets jsonb NOT NULL,
   counters jsonb NOT NULL,
   last_seen timestamptz NOT NULL DEFAULT now(),
+  first_seen timestamptz DEFAULT now(),     -- a worker that started after an approval was not slow to arm it
   PRIMARY KEY (tenant_id, boot_id)
 );
 CREATE INDEX worker_live ON worker (tenant_id, service, last_seen);
@@ -120,12 +124,40 @@ BEGIN
   RETURN s;
 END $$;
 
+-- History is trimmed by the owner, on purpose: a compromised control plane must not be able to delete its traces.
+--   SELECT * FROM trim_history('90 days', '1 year');
+-- Keep the checkpoint it returns. From then on it is the start of the chain: python rl.py audit --from <checkpoint>
+CREATE OR REPLACE FUNCTION trim_history(keep_probes interval, keep_audit interval)
+RETURNS TABLE (tenant text, probes bigint, entries bigint, checkpoint text) LANGUAGE plpgsql AS $$
+#variable_conflict use_column
+DECLARE t text; gone uuid[]; cut record;
+BEGIN
+  IF least(keep_probes, keep_audit) < interval '1 day' THEN
+    RAISE EXCEPTION 'keep at least one day';
+  END IF;
+  FOR t IN SELECT id FROM tenant ORDER BY id LOOP
+    PERFORM set_config('rl.tenant', t, true);
+    gone := ARRAY(SELECT id FROM probe WHERE tenant_id = t AND state NOT IN ('pending','active') AND expires_at < now() - keep_probes);
+    DELETE FROM evidence WHERE tenant_id = t AND probe_id = ANY (gone);
+    DELETE FROM permit WHERE tenant_id = t AND probe_id = ANY (gone);
+    DELETE FROM ack WHERE tenant_id = t AND probe_id = ANY (gone);
+    DELETE FROM probe WHERE tenant_id = t AND id = ANY (gone);
+    SELECT seq, seq || ':' || hash AS point INTO cut FROM audit
+     WHERE tenant_id = t AND to_timestamp((canon::jsonb->>'at')::float8) < now() - keep_audit ORDER BY seq DESC LIMIT 1;
+    DELETE FROM audit WHERE tenant_id = t AND seq <= cut.seq;
+    GET DIAGNOSTICS entries = ROW_COUNT;
+    tenant := t; probes := cardinality(gone); checkpoint := cut.point;
+    RETURN NEXT;
+  END LOOP;
+END $$;
+REVOKE ALL ON FUNCTION trim_history(interval, interval) FROM PUBLIC;
+
 DO $$ BEGIN
   IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'rl_app') THEN
     CREATE ROLE rl_app LOGIN NOSUPERUSER NOBYPASSRLS;
   END IF;
 END $$;
-GRANT SELECT ON tenant TO rl_app;
+GRANT SELECT ON tenant, schema_version TO rl_app;
 GRANT SELECT, INSERT, UPDATE ON worker, ack, audit_head TO rl_app;
 GRANT DELETE ON worker TO rl_app;
 GRANT SELECT, INSERT ON probe, permit, audit TO rl_app;

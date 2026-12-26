@@ -47,6 +47,7 @@ STEPS = {
                     f"{POLLING}::{t}" for t in ("test_slow_when_idle_fast_when_armed_slow_again", "test_a_waiting_probe_is_not_idle",
                     "test_idle_interval_never_outlasts_the_lease", "test_an_idle_fleet_polls_four_times_less_and_arms_inside_the_slo",
                     "test_a_finished_probe_is_reported_at_the_fast_pace")] + [
+                    "tests/test_slo_metrics.py::test_a_worker_says_armed_at_once"] + [
                     f"{DRILLS}::{t}" for t in ("test_a_fleet_returns_spread_out_and_inside_its_lease",
                     "test_backoff_stays_long_once_the_lease_is_gone", "test_hung_uploads_do_not_starve_sync")]),
     "engine": dict(file="runtimelens/engine.py", names=None, tests=[ENGINE], hide="Probe",
