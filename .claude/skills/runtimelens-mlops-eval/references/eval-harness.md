@@ -18,7 +18,7 @@ Prove the gate works by breaking something once: make `judge` treat `UNKNOWN` as
 
 ## Model evaluation
 
-The code below is new. It is not in the v0.2 repository. It was run with the tests shown, using a fake model; **no live model has been called.**
+**The repository has a corrected version since v0.2.8: `diagnosis/model_eval.py`. Use that one.** The code below is the first version. It counts a provider outage as a bad answer and does not see fields outside the policy. See `docs/FIXES-v0.2.8.md`. It was run with a fake model; **no live model has been called.**
 
 How a case is scored:
 
@@ -258,8 +258,8 @@ def test_replacement_rule():
 
 ```bash
 export RL_LLM_BASE_URL=https://api.openai.com/v1 RL_LLM_API_KEY=...
-python -m diagnosis.model_eval --record gpt-5.4-mini --control x --challenger x
-python -m diagnosis.model_eval --record gpt-6-luna   --control x --challenger x
+python -m diagnosis.model_eval --record gpt-5.4-mini
+python -m diagnosis.model_eval --record gpt-6-luna
 ```
 
 This spends money: incidents × 3 runs × 2 models. Read a few recordings before committing them.
@@ -270,8 +270,8 @@ Add to the `test` job, after the existing gate:
 
 ```yaml
 - name: Model comparison from recordings
-  if: hashFiles('evals/heldout/*.json') != ''
-  run: python -m diagnosis.model_eval --control gpt-5.4-mini --challenger gpt-6-luna
+  if: hashFiles('evals/heldout/*.json', 'evals/recordings/*.json') != ''
+  run: python evals/check_heldout.py && python -m diagnosis.model_eval --control gpt-5.4-mini --challenger gpt-6-luna
 ```
 
 Model names live in the CI file and the recordings, not in application code. A prompt change alters the recording key, so CI fails with `MissingRecording` until someone records again. That is the reminder working.

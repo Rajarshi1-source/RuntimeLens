@@ -1,0 +1,101 @@
+The commands of Phase 8 with a STAND-IN for the model, 26 December 2026. A small local server gives the same fixed answer every time.
+The 30 incidents are copies of the example in the author brief. This shows that recording, replay and the exit codes work.
+IT SAYS NOTHING ABOUT ANY REAL MODEL. The names good, bad and down belong to the stand-in.
+
+$ python evals/check_heldout.py
+30 good, 0 to fix, 10 unanswerable, 30 different functions
+exit 0
+
+$ python -m diagnosis.model_eval --record good
+Asking good up to 90 times. Saved answers are used again.
+|  | good |
+| --- | ---: |
+| answers | 30 incidents x 3 runs |
+| correct | 60 |
+| correct_abstention | 0 |
+| wrong_abstention | 0 |
+| wrong_cause | 30 |
+| invalid | 0 |
+| outside_policy | 0 |
+| cause_listed | 60 |
+| unstable | 0 |
+| median_exposure | 3.0 |
+| median_seconds | 0.01 |
+| tokens_in | 81000 |
+| tokens_out | 13500 |
+exit 0
+
+$ python -m diagnosis.model_eval --record bad
+Asking bad up to 90 times. Saved answers are used again.
+|  | bad |
+| --- | ---: |
+| answers | 30 incidents x 3 runs |
+| correct | 0 |
+| correct_abstention | 0 |
+| wrong_abstention | 0 |
+| wrong_cause | 90 |
+| invalid | 0 |
+| outside_policy | 0 |
+| cause_listed | 0 |
+| unstable | 0 |
+| median_exposure | 2.0 |
+| median_seconds | 0.01 |
+| tokens_in | 81000 |
+| tokens_out | 13500 |
+exit 0
+
+$ python -m diagnosis.model_eval --record down
+Asking down up to 90 times. Saved answers are used again.
+down: HTTPStatusError. Run it again: saved answers are kept
+exit 2
+
+$ python -m diagnosis.model_eval --control good --challenger good --price good=0.75/4.50
+|  | good | good |
+| --- | ---: | ---: |
+| answers | 30 incidents x 3 runs | 30 incidents x 3 runs |
+| correct | 60 | 60 |
+| correct_abstention | 0 | 0 |
+| wrong_abstention | 0 | 0 |
+| wrong_cause | 30 | 30 |
+| invalid | 0 | 0 |
+| outside_policy | 0 | 0 |
+| cause_listed | 60 | 60 |
+| unstable | 0 | 0 |
+| median_exposure | 3.0 | 3.0 |
+| median_seconds | 0.01 | 0.01 |
+| tokens_in | 81000 | 81000 |
+| tokens_out | 13500 | 13500 |
+| cost of these runs | $0.1215 | $0.1215 |
+
+good may replace good
+
+Misses: (left out)
+exit 0
+
+$ python -m diagnosis.model_eval --control good --challenger bad
+|  | good | bad |
+| --- | ---: | ---: |
+| answers | 30 incidents x 3 runs | 30 incidents x 3 runs |
+| correct | 60 | 0 |
+| correct_abstention | 0 | 0 |
+| wrong_abstention | 0 | 0 |
+| wrong_cause | 30 | 90 |
+| invalid | 0 | 0 |
+| outside_policy | 0 | 0 |
+| cause_listed | 60 | 0 |
+| unstable | 0 | 0 |
+| median_exposure | 3.0 | 2.0 |
+| median_seconds | 0.01 | 0.01 |
+| tokens_in | 81000 | 81000 |
+| tokens_out | 13500 | 13500 |
+
+Keep good: bad names more wrong causes, and resolves fewer cases
+
+Misses: (left out)
+exit 1
+
+$ python -m diagnosis.model_eval --control good --challenger never-recorded
+never-recorded run 0: record it before running the gate
+exit 2
+
+21 passed in 0.14s

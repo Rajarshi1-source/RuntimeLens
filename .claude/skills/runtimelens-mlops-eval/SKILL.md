@@ -10,7 +10,7 @@ There are two different evaluations. Mixing them up is the easiest way to mislea
 | | Pipeline gate | Model evaluation |
 | --- | --- | --- |
 | Question | Did a code change break planning, capture or judging? | Does this model write useful hypotheses? |
-| Where | `python -m diagnosis.evals`, exists and runs in CI | `references/eval-harness.md`, not in v0.2 |
+| Where | `python -m diagnosis.evals`, runs in CI | `python -m diagnosis.model_eval`, since v0.2.8. CI runs it once incidents or recordings exist. Steps: `evals/README.md` |
 | Cases | 200 generated, five fault families | Held out, written by someone who did not write the prompt |
 | Model needed | None | Recorded answers, or a live key |
 | A perfect score means | Nothing regressed | Look for leakage |
@@ -57,6 +57,7 @@ Change one thing at a time: model, or prompt, or cases. Otherwise you cannot say
 - **Keep held-out cases held out.** Never paste one into the prompt. If you tune on it, retire it.
 - **Report counts,** with the number of cases and runs. "95%" of 12 cases is not a finding.
 - **Report misses.** Keep the transcripts of failures.
+- **An outage is not a bad answer.** A provider error or a damaged recording ends the run with exit code 2.
 - **Judge with code.** The deterministic judge already exists, so do not add a model to grade a model.
 
 ## Lifecycle
@@ -67,6 +68,8 @@ Change one thing at a time: model, or prompt, or cases. Otherwise you cannot say
 | Shadow | Runs beside the rule pack. Its output is logged, not shown | Two weeks with no unsafe output |
 | Active | Shown to engineers, rule pack as fallback | |
 | Rollback | Change one environment variable | Wrong cause reported, or fallback rate doubles |
+
+Shadow is `rl.py propose USER --shadow`, and `python -m diagnosis.shadow` says whether two clean weeks have passed.
 
 Watch the **fallback rate**: the share of `origin` values equal to `rules`. When a provider changes a model behind an alias, malformed output often rises first. Bump `PROMPT_VERSION` with any prompt edit, or old recordings will be replayed against the new prompt.
 
