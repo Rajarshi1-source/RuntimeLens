@@ -1,0 +1,32 @@
+Can the Phase 7 tests fail? 29 breaks, planted one at a time in a copy of commit 16765f2. CPython 3.14.11, PostgreSQL 18.7.
+Columns: break | result | tests that failed
+
+a probe id as label | 1 failed, 15 passed | test_no_id_becomes_a_metric_label 
+alert without a test | 1 failed, 15 passed | test_every_alert_has_a_test_and_a_runbook 
+any first state counts | 1 failed, 15 passed | test_arm_latency_counts_only_workers_that_were_there 
+checkpoint not compared | 1 failed, 15 passed | test_verify_from_a_checkpoint 
+clock skew goes negative | 1 failed, 15 passed | test_evidence_latency_survives_bad_clocks_and_retries 
+counted at every poll | 1 failed, 15 passed | test_arm_latency_counts_only_workers_that_were_there 
+dashboard adds replicas up | 1 failed, 15 passed | test_fleet_gauges_are_not_added_up_over_replicas 
+dead prometheus asked per service | 1 failed, 15 passed | test_a_dead_prometheus_costs_one_timeout_per_pass 
+gap at the checkpoint ignored | 1 failed, 15 passed | test_verify_from_a_checkpoint 
+guard never says blind | 1 failed, 15 passed | test_the_guard_says_when_it_is_blind 
+half a checkpoint accepted | 1 failed, 15 passed | test_only_a_checkpoint_reveals_an_emptied_chain 
+hurries with the kill switch on | 1 failed, 15 passed | test_a_worker_says_armed_at_once 
+infinity accepted | 1 failed, 15 passed | test_evidence_latency_survives_bad_clocks_and_retries 
+late starters count as slow | 1 failed, 15 passed | test_arm_latency_counts_only_workers_that_were_there 
+late starters owe an answer | 1 failed, 15 passed | test_silent_workers_and_unguarded_probes_are_visible 
+migration forgets a grant | 2 failed, 14 passed | test_an_upgraded_database_equals_a_new_one test_a_replica_is_not_ready_before_the_migration 
+migration waits for the lock | 1 failed, 15 passed | test_the_migration_gives_up_instead_of_blocking_every_poll 
+migration without a default | 1 failed, 15 passed | test_an_upgraded_database_equals_a_new_one 
+ready on an old schema | 1 failed, 15 passed | test_a_replica_is_not_ready_before_the_migration 
+releases listed by name | 1 failed, 15 passed | test_the_newest_release_is_listed_first 
+reports a poll later | 1 failed, 15 passed | test_a_worker_says_armed_at_once 
+retry counted twice | 1 failed, 15 passed | test_evidence_latency_survives_bad_clocks_and_retries 
+service may trim | 1 failed, 15 passed | test_an_upgraded_database_equals_a_new_one 
+silent workers not counted | 1 failed, 15 passed | test_silent_workers_and_unguarded_probes_are_visible 
+skew not counted | 1 failed, 15 passed | test_evidence_latency_survives_bad_clocks_and_retries 
+trim ignores the age of entries | 2 failed, 14 passed | test_an_upgraded_database_equals_a_new_one test_history_is_trimmed_by_the_owner_only 
+trim keeps nothing | 2 failed, 14 passed | test_an_upgraded_database_equals_a_new_one test_history_is_trimmed_by_the_owner_only 
+trim takes unfinished probes | 2 failed, 14 passed | test_an_upgraded_database_equals_a_new_one test_history_is_trimmed_by_the_owner_only 
+waiting counts as slow | 1 failed, 15 passed | test_arm_latency_counts_only_workers_that_were_there 

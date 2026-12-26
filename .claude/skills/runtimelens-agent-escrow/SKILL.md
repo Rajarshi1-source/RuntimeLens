@@ -45,7 +45,7 @@ Never send a request from the customer's thread. Never arm before verifying.
 
 v0.2 sends every finished probe on each sync. The API accepts at most 500 states, so after about 500 finished probes every sync gets 422 and that worker can never arm again. If `agent.py` has no `self.reported`, it still has the bug. The fix sends only states that changed since the last accepted sync, in batches, and marks them reported **after** a 200. `tests/test_regressions_v021.py` covers it.
 
-It was hard to notice because the agent swallows sync errors and the alerts count only 5xx. Look for `rl_api_requests_total{route="/v1/agent/sync",code="422"}`, and for a worker missing from `rl.py targets`. A fix reaches a worker only when its process restarts.
+It was hard to notice because the agent swallows sync errors and the alerts counted only 5xx. `SyncRejected` covers it since v0.2.7. Look for `rl_api_requests_total{route="/v1/agent/sync",code="422"}`, and for a worker missing from `rl.py targets`. A fix reaches a worker only when its process restarts.
 
 ## Time
 
@@ -53,6 +53,7 @@ It was hard to notice because the agent swallows sync errors and the alerts coun
 | --- | --- | --- |
 | Poll interval, busy | 1 s ± 20% | Jitter stops synchronised polling |
 | Poll interval, idle | 4 s ± 20% | At most 4.8 s, so arming stays inside its 5 s target |
+| New state to report | 0.1 s | An operator waits for `armed`, and `rl_arm_seconds` ends there. Only after a successful poll: never during backoff or with the kill file present, or the worker hurries for ever |
 | Backoff | Doubles to at most half the lease | That alone is not enough: with jitter it is 9 s, so an 8 s outage cost a third of the workers their lease (D-17). While the lease runs, `_sync_if_due` also tries before it ends, then at the normal pace. Check any change at 8 s **and** 12 s |
 | Lease | 15 s | No successful sync for this long: disarm all |
 | Request timeout | 2 s | |

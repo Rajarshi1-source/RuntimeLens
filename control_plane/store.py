@@ -4,12 +4,15 @@ import json
 import math
 import time
 from contextlib import contextmanager
+from typing import Literal
 
+import psycopg
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 from psycopg_pool import ConnectionPool
 
 GENESIS = "0" * 64
+SCHEMA = 2                                             # what this code needs, see control_plane/migrations
 
 
 class Conflict(Exception):
@@ -45,9 +48,12 @@ class Store:
             conn.execute("SELECT set_config('rl.tenant', %s, true)", (tenant,))
             yield conn
 
-    def ping(self):
-        with self.pool.connection() as conn:
-            conn.execute("SELECT 1")
+    def schema_version(self) -> int:
+        try:
+            with self.pool.connection() as conn:
+                return conn.execute("SELECT max(version) AS v FROM schema_version").fetchone()["v"]
+        except psycopg.errors.UndefinedTable:          # from before versions were recorded
+            return 1
 
     def tenants(self) -> list[str]:
         with self.pool.connection() as conn:
@@ -66,27 +72,37 @@ class Store:
         conn.execute("INSERT INTO audit VALUES (%s,%s,%s,%s,%s)", (tenant, seq, canon, head["hash"], digest))
         conn.execute("UPDATE audit_head SET seq=%s, hash=%s WHERE tenant_id=%s", (seq, digest, tenant))
 
-    def verify_audit(self, tenant) -> dict:
-        """Recompute the chain. One statement, so rows and head come from the same snapshot and an
-        append during verification cannot look like tampering."""
-        previous, expected, head = GENESIS, 0, None
+    def verify_audit(self, tenant, seq=0, digest=GENESIS) -> dict:
+        """Recompute the chain, from the start or from a checkpoint that was kept outside this database.
+
+        One statement, so rows and head come from the same snapshot and an append during verification cannot look
+        like tampering. Entries before the checkpoint are not read. Without one, an emptied chain looks like a new tenant.
+        """
+        link = lambda row, before: hashlib.sha256((before + row["canon"]).encode()).hexdigest()
         with self.tx(tenant) as conn:
-            for row in conn.execute(
-                    """SELECT a.seq, a.canon, a.prev_hash, a.hash, h.seq AS head_seq, h.hash AS head_hash
-                       FROM (SELECT * FROM audit WHERE tenant_id=%s) a
-                       FULL JOIN (SELECT * FROM audit_head WHERE tenant_id=%s) h USING (tenant_id)
-                       ORDER BY a.seq""", (tenant, tenant)):
-                head = (row["head_seq"], row["head_hash"])
-                if row["seq"] is None:                 # a head with no entries
-                    break
-                expected += 1
-                digest = hashlib.sha256((previous + row["canon"]).encode()).hexdigest()
-                if row["seq"] != expected or row["prev_hash"] != previous or row["hash"] != digest:
-                    return {"intact": False, "first_bad_seq": expected}
-                previous = row["hash"]
-        if head is not None and head != (expected, previous):      # tail cut off, or head removed
+            rows = conn.execute(
+                """SELECT a.seq, a.canon, a.prev_hash, a.hash, h.seq AS head_seq, h.hash AS head_hash,
+                          (SELECT min(seq) FROM audit WHERE tenant_id=%(t)s) AS oldest
+                   FROM (SELECT * FROM audit WHERE tenant_id=%(t)s AND seq>=%(seq)s) a
+                   FULL JOIN (SELECT * FROM audit_head WHERE tenant_id=%(t)s) h USING (tenant_id)
+                   ORDER BY a.seq""", {"t": tenant, "seq": seq}).fetchall()
+        entries = [r for r in rows if r["seq"] is not None]        # a head without entries gives one empty row
+        if seq:                                        # is the checkpoint what we were told?
+            if entries and entries[0]["seq"] == seq:
+                known = link(row := entries.pop(0), row["prev_hash"]) == digest
+            else:                                      # trimmed. Then everything older must be gone as well
+                known = bool(rows) and rows[0]["oldest"] in (None, seq + 1)
+            if not known:
+                return {"intact": False, "first_bad_seq": seq}
+        previous, expected = digest, seq
+        for row in entries:
+            expected += 1
+            if row["seq"] != expected or row["prev_hash"] != previous or row["hash"] != link(row, previous):
+                return {"intact": False, "first_bad_seq": expected}
+            previous = row["hash"]
+        if rows and (rows[0]["head_seq"], rows[0]["head_hash"]) != (expected, previous):       # tail cut off, or head removed
             return {"intact": False, "first_bad_seq": expected + 1}
-        return {"intact": True, "entries": expected, "head": previous}
+        return {"intact": True, "entries": expected - seq, "head": previous}
 
     # -- operators -------------------------------------------------------------------------------
     def _check_quota(self, conn, tenant, requester):
@@ -168,14 +184,17 @@ class Store:
             return rows
 
     def targets(self, tenant):
+        """The newest release first. The previous one is still listed for 30 s after a rollout, without any workers."""
         with self.tx(tenant) as conn:
             return conn.execute(
                 """SELECT service, release, python, count(*) AS workers, targets FROM worker
                    WHERE tenant_id=%s AND last_seen>now()-interval '30 seconds'
-                   GROUP BY service, release, python, targets ORDER BY service, release""", (tenant,)).fetchall()
+                   GROUP BY service, release, python, targets
+                   ORDER BY service, max(first_seen) DESC, max(last_seen) DESC""", (tenant,)).fetchall()
 
     # -- agents ----------------------------------------------------------------------------------
-    def sync(self, tenant, body) -> list[dict]:
+    def sync(self, tenant, body, on_arm=lambda outcome, seconds: None) -> list[dict]:
+        """on_arm hears about each probe this worker armed: how long after the approval, or why that does not count."""
         with self.tx(tenant) as conn:
             # A heartbeat every 15 s is enough for a fleet view that calls a worker live for 30 s. The check is
             # inside the INSERT because ON CONFLICT ... DO UPDATE ... WHERE writes a row lock even when it says no.
@@ -187,17 +206,30 @@ class Store:
                    ON CONFLICT (tenant_id,boot_id) DO UPDATE
                    SET counters=excluded.counters, targets=excluded.targets, last_seen=now()""",
                 {**body, "t": tenant, "targets": Jsonb(body["targets"]), "counters": Jsonb(body["counters"])})
-            if body["states"]:
-                conn.cursor().executemany(
-                    """INSERT INTO ack (tenant_id,probe_id,boot_id,state)
-                       SELECT %s,%s,%s,%s WHERE EXISTS (SELECT FROM probe WHERE tenant_id=%s AND id=%s AND service=%s)
-                       ON CONFLICT (tenant_id,probe_id,boot_id) DO UPDATE SET state=excluded.state, at=now()
-                       WHERE ack.state<>excluded.state""",
-                    [(tenant, p, body["boot_id"], s, tenant, p, body["service"]) for p, s in body["states"].items()])
-            return conn.execute(
+            arms = conn.execute(
+                """WITH news AS (
+                     INSERT INTO ack (tenant_id,probe_id,boot_id,state)
+                     SELECT p.tenant_id, p.id, %(boot_id)s, n.state
+                       FROM unnest(%(ids)s::uuid[], %(said)s::text[]) AS n(id, state)
+                       JOIN probe p ON p.tenant_id=%(t)s AND p.id=n.id AND p.service=%(service)s
+                     ON CONFLICT (tenant_id,probe_id,boot_id) DO UPDATE SET state=excluded.state, at=now()
+                       WHERE ack.state<>excluded.state
+                     RETURNING probe_id, state, old.state AS before)
+                   SELECT CASE WHEN before IS NOT NULL THEN 'waited'
+                               WHEN w.first_seen<=p.approved_at THEN 'counted' ELSE 'started_later' END AS outcome,
+                          extract(epoch FROM now()-p.approved_at)::float AS seconds
+                     FROM news JOIN probe p ON p.tenant_id=%(t)s AND p.id=probe_id
+                     JOIN worker w ON w.tenant_id=%(t)s AND w.boot_id=%(boot_id)s
+                    WHERE news.state='armed' AND p.approved_at IS NOT NULL""",
+                {"t": tenant, "boot_id": body["boot_id"], "service": body["service"], "ids": list(body["states"]),
+                 "said": list(body["states"].values())}).fetchall() if body["states"] else []
+            offers = conn.execute(
                 """SELECT spec, approval FROM probe WHERE tenant_id=%s AND service=%s AND release=%s
                    AND state='active' AND expires_at>now()""",
                 (tenant, body["service"], body["release"])).fetchall()
+        for arm in arms:                               # after the commit, so a retry is not counted twice
+            on_arm(**arm)
+        return offers
 
     def grant(self, tenant, probe_id, event_id, boot_id, service=None) -> int | None:
         """service: the one this caller may speak for. A probe never changes its service, so reading it first is safe."""
@@ -211,7 +243,8 @@ class Store:
                 self.audit(conn, tenant, "agent:" + str(boot_id)[:8], "grant", probe_id, slot=slot)
             return slot
 
-    def add_evidence(self, tenant, body, retention_s) -> bool:
+    def add_evidence(self, tenant, body, retention_s) -> Literal["stored", "repeat"] | None:
+        """None: the permit, the state or the fields do not match."""
         with self.tx(tenant) as conn:
             row = conn.execute(
                 """SELECT p.spec->'fields' AS fields FROM permit g JOIN probe p
@@ -221,7 +254,7 @@ class Store:
                    FOR SHARE OF p""",
                 (tenant, body["probe_id"], body["slot"], body["event_id"], body["boot_id"])).fetchone()
             if row is None or set(body["values"]) != set(row["fields"]):
-                return False
+                return None
             stored = conn.execute(
                 """INSERT INTO evidence VALUES (%s,%s,%s,%s,%s,to_timestamp(%s),%s,
                           now()+make_interval(secs => %s)) ON CONFLICT DO NOTHING""",
@@ -237,7 +270,7 @@ class Store:
                 self.audit(conn, tenant, "agent:" + str(body["boot_id"])[:8], "evidence_conflict", body["probe_id"], slot=body["slot"])
         if not same:                                   # after the commit, or the record would be rolled back
             raise EvidenceConflict("other evidence is already stored for this slot")
-        return True
+        return "stored" if stored else "repeat"
 
     # -- housekeeping ----------------------------------------------------------------------------
     def housekeep(self, tenant) -> dict:
@@ -264,6 +297,14 @@ class Store:
                           coalesce(sum((counters->>'escrow_destroyed')::bigint),0) AS destroyed,
                           coalesce(sum((counters->>'breaker_trips')::bigint),0) AS trips
                    FROM worker WHERE tenant_id=%s AND last_seen>now()-interval '30 seconds'""", (tenant,)).fetchone()
-            active = conn.execute("SELECT count(*) AS n FROM probe WHERE tenant_id=%s AND state='active'",
-                                  (tenant,)).fetchone()["n"]
-        return {**workers, "active": active}
+            probes = conn.execute(                     # unguarded: approved without a baseline, so the SLO guard ignores it
+                """SELECT count(*) AS active, count(*) FILTER (WHERE baseline_error_ratio IS NULL) AS unguarded
+                   FROM probe WHERE tenant_id=%s AND state='active'""", (tenant,)).fetchone()
+            silent = conn.execute(                     # rl_arm_seconds knows only workers that armed. These never answered
+                """SELECT count(*) AS unanswered FROM probe p
+                   JOIN worker w ON w.tenant_id=p.tenant_id AND w.service=p.service AND w.release=p.release
+                    AND w.first_seen<=p.approved_at AND w.last_seen>now()-interval '30 seconds'
+                   WHERE p.tenant_id=%s AND p.state='active' AND p.approved_at<now()-interval '10 seconds'
+                     AND NOT EXISTS (SELECT FROM ack a WHERE a.tenant_id=p.tenant_id AND a.probe_id=p.id AND a.boot_id=w.boot_id)""",
+                (tenant,)).fetchone()
+        return {**workers, **probes, **silent}

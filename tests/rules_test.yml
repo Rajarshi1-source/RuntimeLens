@@ -1,4 +1,4 @@
-# promtool test rules. A healthy service reads 0, silence reads nothing, and a real burn pages.
+# promtool test rules. A healthy service reads 0, silence reads nothing, and every alert is seen firing once.
 rule_files: [/etc/prometheus/rules.yml]
 evaluation_interval: 1m
 tests:
@@ -22,3 +22,133 @@ tests:
         exp_alerts:
           - exp_labels: {severity: page}
             exp_annotations: {summary: "Control plane is burning its 30-day budget 14x too fast", runbook: docs/RUNBOOKS.md#control-plane-down}
+  - name: six hours at one percent errors
+    interval: 1m
+    input_series:
+      - {series: 'rl_api_requests_total{code="200"}', values: 0+99x400}
+      - {series: 'rl_api_requests_total{code="500"}', values: 0+1x400}
+    alert_rule_test:
+      - eval_time: 390m
+        alertname: ControlPlaneSlowBurn
+        exp_alerts:
+          - exp_labels: {severity: page}
+            exp_annotations: {summary: "Control plane is burning its 30-day budget 6x too fast", runbook: docs/RUNBOOKS.md#control-plane-down}
+      - {eval_time: 390m, alertname: ControlPlaneFastBurn, exp_alerts: []}
+  - name: a tripped breaker and failing captures
+    interval: 1m
+    input_series:
+      - {series: 'rl_fleet{tenant="t",what="trips",instance="a"}', values: 0x9 1x20}
+      - {series: 'rl_fleet{tenant="t",what="trips",instance="b"}', values: 0x9 1x20}
+      - {series: 'rl_fleet{tenant="t",what="errors",instance="a"}', values: 0x9 1x20}
+      - {series: 'rl_fleet{tenant="t",what="errors",instance="b"}', values: 0x9 1x20}
+    alert_rule_test:
+      - {eval_time: 5m, alertname: ProbeBreakerTripped, exp_alerts: []}
+      - eval_time: 10m
+        alertname: ProbeBreakerTripped
+        exp_alerts:
+          - exp_labels: {tenant: t, severity: ticket}
+            exp_annotations: {summary: "A probe exceeded its overhead budget and was disarmed", runbook: docs/RUNBOOKS.md#breaker-tripped}
+      - {eval_time: 12m, alertname: EvidenceLost, exp_alerts: []}
+      - eval_time: 16m
+        alertname: EvidenceLost
+        exp_alerts:
+          - exp_labels: {tenant: t, severity: ticket}
+            exp_annotations: {summary: "Snapshot capture is failing inside workers", runbook: docs/RUNBOOKS.md#no-evidence}
+  - name: rl_arm_seconds, one in ten too slow
+    interval: 1m
+    input_series:
+      - {series: 'rl_arm_seconds_bucket{le="5.0"}', values: 0+9x70}
+      - {series: 'rl_arm_seconds_count', values: 0+10x70}
+    alert_rule_test:
+      - eval_time: 65m
+        alertname: ArmSlow
+        exp_alerts:
+          - exp_labels: {severity: ticket}
+            exp_annotations: {summary: "Under 99% of workers armed within 5 s of the approval in the last hour", runbook: docs/RUNBOOKS.md#slow-arming-or-evidence}
+  - name: rl_arm_seconds, one in a thousand too slow
+    interval: 1m
+    input_series:
+      - {series: 'rl_arm_seconds_bucket{le="5.0"}', values: 0+999x70}
+      - {series: 'rl_arm_seconds_count', values: 0+1000x70}
+    alert_rule_test:
+      - {eval_time: 65m, alertname: ArmSlow, exp_alerts: []}
+  - name: rl_arm_seconds, all slow but only a few
+    interval: 1m
+    input_series:
+      - {series: 'rl_arm_seconds_bucket{le="5.0"}', values: 0x70}
+      - {series: 'rl_arm_seconds_count', values: 0x9 5x60}
+    alert_rule_test:
+      - {eval_time: 65m, alertname: ArmSlow, exp_alerts: []}
+  - name: rl_evidence_seconds, one in ten too slow
+    interval: 1m
+    input_series:
+      - {series: 'rl_evidence_seconds_bucket{le="5.0"}', values: 0+9x70}
+      - {series: 'rl_evidence_seconds_count', values: 0+10x70}
+    alert_rule_test:
+      - eval_time: 65m
+        alertname: EvidenceSlow
+        exp_alerts:
+          - exp_labels: {severity: ticket}
+            exp_annotations: {summary: "Under 99% of snapshots were stored within 5 s of the capture in the last hour", runbook: docs/RUNBOOKS.md#slow-arming-or-evidence}
+  - name: rl_evidence_seconds, one in a thousand too slow
+    interval: 1m
+    input_series:
+      - {series: 'rl_evidence_seconds_bucket{le="5.0"}', values: 0+999x70}
+      - {series: 'rl_evidence_seconds_count', values: 0+1000x70}
+    alert_rule_test:
+      - {eval_time: 65m, alertname: EvidenceSlow, exp_alerts: []}
+  - name: rl_evidence_seconds, all slow but only a few
+    interval: 1m
+    input_series:
+      - {series: 'rl_evidence_seconds_bucket{le="5.0"}', values: 0x70}
+      - {series: 'rl_evidence_seconds_count', values: 0x9 5x60}
+    alert_rule_test:
+      - {eval_time: 65m, alertname: EvidenceSlow, exp_alerts: []}
+  - name: workers that never answer
+    interval: 1m
+    input_series:
+      - {series: 'rl_fleet{tenant="t",what="unanswered",instance="a"}', values: 0x9 2x20}
+      - {series: 'rl_fleet{tenant="t",what="unanswered",instance="b"}', values: 0x9 2x20}
+    alert_rule_test:
+      - {eval_time: 10m, alertname: ApprovalUnanswered, exp_alerts: []}
+      - eval_time: 12m
+        alertname: ApprovalUnanswered
+        exp_alerts:
+          - exp_labels: {tenant: t, severity: ticket}
+            exp_annotations: {summary: "Live workers have not answered an approval", runbook: docs/RUNBOOKS.md#slow-arming-or-evidence}
+  - name: rejected polls
+    interval: 1m
+    input_series:
+      - {series: 'rl_api_requests_total{route="/v1/agent/sync",code="422",instance="a"}', values: 0x9 0+12x30}
+      - {series: 'rl_api_requests_total{route="/v1/agent/permits",code="409",instance="a"}', values: 0+12x40}
+    alert_rule_test:
+      - {eval_time: 14m, alertname: SyncRejected, exp_alerts: []}
+      - eval_time: 17m
+        alertname: SyncRejected
+        exp_alerts:
+          - exp_labels: {code: "422", severity: ticket}
+            exp_annotations: {summary: "Workers are being refused, so they cannot arm anything", runbook: docs/RUNBOOKS.md#workers-disappear-after-a-deployment}
+  - name: one blind replica
+    interval: 1m
+    input_series:
+      - {series: 'rl_slo_guard_up{instance="a"}', values: 1x9 0x20}
+      - {series: 'rl_slo_guard_up{instance="b"}', values: 1x40}
+    alert_rule_test:
+      - {eval_time: 10m, alertname: SloGuardBlind, exp_alerts: []}
+      - eval_time: 12m
+        alertname: SloGuardBlind
+        exp_alerts:
+          - exp_labels: {instance: a, severity: ticket}
+            exp_annotations: {summary: "The SLO guard gets no answer from Prometheus, so it stops nothing", runbook: docs/RUNBOOKS.md#is-the-slo-guard-on}
+  - name: a probe without a baseline
+    interval: 1m
+    input_series:
+      - {series: 'rl_fleet{tenant="t",what="unguarded",instance="a"}', values: 0x9 1x20}
+      - {series: 'rl_fleet{tenant="t",what="unguarded",instance="b"}', values: 0x9 1x20}
+    alert_rule_test:
+      - {eval_time: 9m, alertname: ProbeUnguarded, exp_alerts: []}
+      - eval_time: 11m
+        alertname: ProbeUnguarded
+        exp_alerts:
+          - exp_labels: {tenant: t, severity: ticket}
+            exp_annotations: {summary: "A probe was approved without an error-ratio baseline, so the SLO guard ignores it", runbook: docs/RUNBOOKS.md#is-the-slo-guard-on}

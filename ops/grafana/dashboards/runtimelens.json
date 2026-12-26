@@ -32,7 +32,7 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "sum(rl_fleet{what=\"n\"})",
+     "expr": "sum(max by (tenant) (rl_fleet{what=\"n\"}))",
      "legendFormat": "workers"
     }
    ]
@@ -61,7 +61,7 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "sum(rl_fleet{what=\"active\"})",
+     "expr": "sum(max by (tenant) (rl_fleet{what=\"active\"}))",
      "legendFormat": "active"
     }
    ]
@@ -90,7 +90,7 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "sum(rl_fleet{what=\"trips\"})",
+     "expr": "sum(max by (tenant) (rl_fleet{what=\"trips\"}))",
      "legendFormat": "trips"
     }
    ]
@@ -98,12 +98,12 @@
   {
    "id": 4,
    "type": "stat",
-   "title": "API error ratio, 5 minutes",
+   "title": "API errors, 5 min",
    "description": "",
    "gridPos": {
     "x": 12,
     "y": 0,
-    "w": 12,
+    "w": 4,
     "h": 4
    },
    "datasource": {
@@ -276,6 +276,181 @@
      "refId": "A",
      "expr": "histogram_quantile(0.99, sum by (le, route) (rate(rl_api_seconds_bucket[5m])))",
      "legendFormat": "{{route}}"
+    }
+   ]
+  },
+  {
+   "id": 10,
+   "type": "stat",
+   "title": "SLO guard",
+   "description": "Off: Prometheus does not answer at least one replica, so no probe is stopped for a worse error ratio.",
+   "gridPos": {
+    "x": 16,
+    "y": 0,
+    "w": 4,
+    "h": 4
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prom"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "mappings": [
+      {
+       "type": "value",
+       "options": {
+        "0": {
+         "text": "OFF",
+         "color": "red"
+        },
+        "1": {
+         "text": "on",
+         "color": "green"
+        }
+       }
+      }
+     ]
+    },
+    "overrides": []
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "min(rl_slo_guard_up)",
+     "legendFormat": "guard"
+    }
+   ]
+  },
+  {
+   "id": 11,
+   "type": "stat",
+   "title": "Unanswered approvals",
+   "description": "Live workers that have not answered an active probe 10 s after its approval. The latency below cannot see them.",
+   "gridPos": {
+    "x": 20,
+    "y": 0,
+    "w": 4,
+    "h": 4
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prom"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short"
+    },
+    "overrides": []
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "sum(max by (tenant) (rl_fleet{what=\"unanswered\"}))",
+     "legendFormat": "workers"
+    }
+   ]
+  },
+  {
+   "id": 12,
+   "type": "stat",
+   "title": "Armed within 5 s, last hour",
+   "description": "Target: 99%. Workers that were running at the approval and answered armed first.",
+   "gridPos": {
+    "x": 0,
+    "y": 19,
+    "w": 6,
+    "h": 7
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prom"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "percentunit"
+    },
+    "overrides": []
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "rl:arm:within5s1h",
+     "legendFormat": "share"
+    }
+   ]
+  },
+  {
+   "id": 13,
+   "type": "stat",
+   "title": "Evidence stored within 5 s, last hour",
+   "description": "Target: 99%. From the capture. Depends on the clocks of two hosts.",
+   "gridPos": {
+    "x": 6,
+    "y": 19,
+    "w": 6,
+    "h": 7
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prom"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "percentunit"
+    },
+    "overrides": []
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "rl:evidence:within5s1h",
+     "legendFormat": "share"
+    }
+   ]
+  },
+  {
+   "id": 14,
+   "type": "timeseries",
+   "title": "Arm and evidence latency, last hour",
+   "description": "",
+   "gridPos": {
+    "x": 12,
+    "y": 19,
+    "w": 12,
+    "h": 7
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prom"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "s"
+    },
+    "overrides": []
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "histogram_quantile(0.5, sum by (le) (increase(rl_arm_seconds_bucket[1h])))",
+     "legendFormat": "arm p50"
+    },
+    {
+     "refId": "B",
+     "expr": "histogram_quantile(0.99, sum by (le) (increase(rl_arm_seconds_bucket[1h])))",
+     "legendFormat": "arm p99"
+    },
+    {
+     "refId": "C",
+     "expr": "histogram_quantile(0.5, sum by (le) (increase(rl_evidence_seconds_bucket[1h])))",
+     "legendFormat": "evidence p50"
+    },
+    {
+     "refId": "D",
+     "expr": "histogram_quantile(0.99, sum by (le) (increase(rl_evidence_seconds_bucket[1h])))",
+     "legendFormat": "evidence p99"
     }
    ]
   }

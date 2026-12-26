@@ -147,10 +147,10 @@ With thousands of finished probes, expect a partial index and never a sequential
 
 ## Migration recipe
 
-Adding an optional ticket reference, as an example:
+`002_expand.sql` in the repository is the first real one. Adding an optional ticket reference, as an example:
 
 ```sql
--- 002_expand.sql
+-- 003_ticket.sql
 SET lock_timeout = '1s';
 ALTER TABLE probe ADD COLUMN ticket text CHECK (length(ticket) <= 80);
 -- No grant needed: rl_app has table-level INSERT, and never updates this column.
@@ -180,6 +180,9 @@ SELECT count(*) FROM probe
 | --- | --- | --- |
 | `evidence` | `RL_RETENTION_S`, 1 hour | Minimise exposure |
 | `worker` | 1 day | Fleet history |
-| `probe`, `permit`, `ack`, `audit` | Indefinitely in v0.2 | Decide a policy before real use. Audit usually has a legal minimum |
+| `probe`, `permit`, `ack` | Until the owner runs `trim_history`. Suggested: 90 days | Finished probes only |
+| `audit` | The same function. Suggested: 1 year | Often has a legal minimum. Keep the checkpoint it returns: it is the new start of the chain |
+
+`rl_app` may not delete history, on purpose. A compromised control plane must not be able to remove its traces.
 
 Evidence is at most 1,000 probes × 3 × 8 KiB = 23.4 MiB a day before indexes. The faster-growing cost is `worker` updates, so watch dead tuples and autovacuum there. Since v0.2.5 a poll rewrites its row only when a counter or target changed, or after 15 s. The check sits inside the `INSERT ... SELECT`: `ON CONFLICT DO UPDATE ... WHERE` locks the row, which is a write, even when its condition says no.

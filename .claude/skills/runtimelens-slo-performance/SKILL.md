@@ -12,8 +12,8 @@ Two jobs share this skill because they share a standard: **a number is only usef
 | SLI | Target | State |
 | --- | --- | --- |
 | Control plane availability | 99.9% over 30 days | Target. Alerts written |
-| Arm latency | 99% within 5 s of approval | Target. **No histogram yet** |
-| Evidence latency | 99% within 5 s of capture | Target. **No histogram yet** |
+| Arm latency | 99% within 5 s of approval | Measured since v0.2.7, `rl_arm_seconds`. Not "met": that needs 30 days |
+| Evidence latency | 99% within 5 s of capture | Measured since v0.2.7, `rl_evidence_seconds`. Depends on two clocks |
 | Bystander p99 increase | Under 5% | **Not demonstrated** |
 | Scope violations | 0 | No error budget: you do not budget for leaking data |
 
@@ -34,11 +34,15 @@ A naive guard stops probes when the budget burns, which removes debugging during
 
 - **Never** label a metric with a user, subject, trace, probe or event id. Each value becomes a new series. Use logs or traces.
 - `rl_fleet` is a gauge computed from workers seen in the last 30 s, summed from their counters. It falls when a worker restarts, so do not use `rate()` on it.
-- Scrape every replica. Each exports the same fleet gauges, so use `max by`, not `sum`, once you run two or more. The shipped dashboard panels use `sum`, which double-counts with two scraped replicas. The alerts only test `> 0`, so they are unaffected.
+- Scrape every replica. Each exports the same fleet gauges, so use `max by`, not `sum`, once you run two or more. The dashboard used `sum` until v0.2.7. A test now refuses that.
 - One trace id links the Loki line, the Tempo trace, the evidence row and the `runtimelens.snapshot` span event. The span carries ids only. `tests/test_correlation.py` asserts that captured names and raw user ids appear in neither Loki nor Tempo. Extend it when you add telemetry.
 - In Loki, `service_name` is a stream label. `trace_id` and `subject_ref` are structured metadata: filter with `| trace_id="..."`.
 
-**Gap in v0.2:** alerts count only 5xx. A worker whose syncs are rejected with 422 goes quiet without any alert. Add one on `rl_api_requests_total{route="/v1/agent/sync",code=~"4.."}`.
+**A histogram knows only what finished.** `rl_arm_seconds` cannot show a worker that never armed, and `rl_evidence_seconds` cannot show a lost snapshot. So `rl_fleet{what="unanswered"}` and the burned slots are watched apart. Ask this of every latency metric you add.
+
+**What must not count.** A worker that started after the approval was not slow, and one that waited for another probe was not either: `rl_arm_excluded_total{reason}`. The worker reports a new state within 0.1 s. Before that, the metric contained a poll that nobody waited for.
+
+**Silence needs an alert too.** `SyncRejected` covers 4xx on sync, `SloGuardBlind` a guard without Prometheus, `ProbeUnguarded` an approval without a baseline. Every alert needs a firing case in `tests/rules_test.yml` and a runbook section. A test checks both.
 
 After changing rules, add a case to `tests/rules_test.yml` and run `make telemetry`. After changing a panel, run `make observe && make demo-observe`. Copy each new dashboard query into a temporary rule file to check that too.
 

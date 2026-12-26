@@ -60,7 +60,7 @@ The checked-in database StatefulSet is for the lab. Use managed PostgreSQL for r
 
 | Change | How | Back out |
 | --- | --- | --- |
-| Control plane | Rolling. Expand the schema first | Previous digest |
+| Control plane | Rolling. Run the new file in `control_plane/migrations` first. Without it the new replicas stay unready | Previous digest |
 | SDK in a service | 5%, 25%, 100%. Compare CPU and p99 with the old version | Unset `RL_MODE`, or create the kill file |
 | Policy file | Reviewed like code. Read at start, so it needs a restart | Revert |
 | Application | Any strategy. Old approvals never match the new release | |

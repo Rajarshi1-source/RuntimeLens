@@ -55,9 +55,9 @@ Try `user-9001` and `user-5555`. The status and log line look the same, but the 
 
 `make observe` adds Prometheus, Grafana (localhost:3000), Loki, Tempo and the Collector. `make demo-observe` runs the demo again and checks through Grafana that every panel has data. Log in as `admin` with `RL_GRAFANA_PASSWORD` from `.rl/lab.env`. `make kind` deploys to a local Kubernetes cluster, with Prometheus.
 
-![Grafana during four minutes of synthetic traffic, with one probe a minute](docs/grafana-observe.png)
+![Grafana during a few minutes of synthetic traffic, with several probes](docs/grafana-observe.png)
 
-*A real run on 25 December 2026. The 2 s points at the lower right are left over from a database outage a few minutes earlier.*
+*A real run on 26 December 2026 with two workers and synthetic users.* The failing request of one of them [in Tempo](docs/tempo-trace.png): the span names the probe and the snapshot, and no captured value.
 
 ## Connect a coding agent
 
@@ -79,7 +79,7 @@ psql "$RL_TEST_OWNER_DSN" -f control_plane/schema.sql   # once, in an empty data
 RL_TEST_OWNER_DSN=postgresql://postgres@... RL_TEST_APP_DSN=postgresql://rl_app@... python -m pytest
 ```
 
-Without the two DSNs the unit tests run and the rest skip. `make telemetry` runs the tests that need real Prometheus, Loki, Tempo and the Collector. It uses the same two DSNs and starts the servers in Docker.
+Without the two DSNs the unit tests run and the rest skip. For a database from an older release, run the files in `control_plane/migrations` instead. `make telemetry` runs the tests that need real Prometheus, Loki, Tempo and the Collector. It uses the same two DSNs and starts the servers in Docker.
 
 ## Limits
 

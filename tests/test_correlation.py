@@ -40,4 +40,8 @@ def test_one_trace_id_everywhere(lab, spawn):
     assert evidence["event_id"] in trace and "runtimelens.snapshot" in trace
     for system in (json.dumps(stream), trace):         # values stay in the evidence store
         assert not any(word in system for word in ("discount", "cached_rev", "user-7842"))
+    metrics = "".join(httpx.get(p.url + "/metrics", trust_env=False).text for p in (worker, *world.cps))
+    assert 'rl_evidence_seconds_count 1.0' in metrics and "rl_arm_seconds_count 1.0" in metrics
+    for private in (trace_id, probe_id, evidence["event_id"], stream["stream"]["subject_ref"], "cached_rev", "user-7842"):
+        assert private not in metrics                  # a label value is a new series, for ever
     assert stream["stream"]["subject_ref"]             # the pseudonym a proposer copies into a probe

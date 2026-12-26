@@ -24,24 +24,31 @@ class SloGuard:
         self.long = long or os.getenv("RL_SLO_LONG", "5m")
         self.factor, self.floor = factor, floor        # 2x the baseline and at least +1 point
 
-    def error_ratio(self, service: str, window: str) -> float | None:
-        """None means unknown: no Prometheus, no traffic, or no answer."""
+    def _ask(self, promql: str) -> list | None:
+        """The series, maybe none. None: no Prometheus, or no valid answer from it."""
         if not self.url:
             return None
-        query = urllib.parse.urlencode({"query": QUERY.format(service=service, window=window)})
         try:
-            with urllib.request.urlopen(f"{self.url}/api/v1/query?{query}", timeout=2) as response:
-                result = json.load(response)["data"]["result"]
-            value = float(result[0]["value"][1]) if result else None
-            return None if value is None or value != value else value
-        except (OSError, ValueError, KeyError, IndexError, TypeError, http.client.HTTPException):
+            with urllib.request.urlopen(f"{self.url}/api/v1/query?{urllib.parse.urlencode({'query': promql})}", timeout=2) as response:
+                return list(json.load(response)["data"]["result"])
+        except (OSError, ValueError, KeyError, TypeError, http.client.HTTPException):
             return None
 
-    def for_one_pass(self) -> "SloGuard":
-        """A copy that remembers its readings, so a slow Prometheus costs 2 s per service, not per probe."""
-        guard = copy.copy(self)
-        guard.error_ratio = functools.cache(self.error_ratio)
-        return guard
+    def error_ratio(self, service: str, window: str) -> float | None:
+        """None means unknown: no Prometheus, no traffic, or no answer."""
+        try:
+            value = float(self._ask(QUERY.format(service=service, window=window))[0]["value"][1])
+            return None if value != value else value
+        except (ValueError, KeyError, IndexError, TypeError):
+            return None
+
+    def for_one_pass(self) -> tuple["SloGuard", bool]:
+        """A copy that remembers its readings, and whether Prometheus answers. If not, the copy does not ask again,
+        so a dead one costs 2 s per pass and not per service."""
+        guard, answers = copy.copy(self), self._ask("vector(1)") is not None
+        guard.url = self.url if answers else ""
+        guard.error_ratio = functools.cache(guard.error_ratio)
+        return guard, answers
 
     def baseline(self, service: str) -> float | None:
         return self.error_ratio(service, self.long)

@@ -22,6 +22,7 @@ from .spec import verify_approval
 
 MAX_STATES = 200                                       # per sync; the rest follow on the next one
 TIMEOUT_S = 2
+REPORT_S = 0.1                                         # from a new state to telling the control plane
 CLOCK_JUMP_S = 300                                     # how far a host clock may step back and still be safe
 
 
@@ -97,8 +98,9 @@ class Agent(threading.Thread):
     def _sync_if_due(self):
         if time.monotonic() < self.next_sync:
             return
+        asked = not os.path.exists(self.kill_file)
         try:
-            if not os.path.exists(self.kill_file):
+            if asked:
                 self._sync()
             self.last_ok, self.failures = time.monotonic(), 0
         except Exception:
@@ -110,6 +112,8 @@ class Agent(threading.Thread):
         gone = time.monotonic() - self.last_ok
         if gone < self.policy.lease_s:
             delay = min(delay, max((self.policy.lease_s - TIMEOUT_S - gone) / 1.2, pace))
+        if asked and not self.failures and self._news():
+            delay = min(delay, REPORT_S)               # an operator waits for `armed`, and rl_arm_seconds ends there
         self.next_sync = time.monotonic() + delay * random.uniform(0.8, 1.2)
 
     def _news(self) -> dict[str, str]:

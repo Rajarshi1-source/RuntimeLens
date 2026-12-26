@@ -1,0 +1,77 @@
+Query plans with 200,000 finished probes, 20 active ones, 2,000 workers and 40,000 answers. PostgreSQL 18.7.
+Audit check: one run each.
+
+-- poll query
+Index Scan using probe_due on probe (actual rows=20.00 loops=1)
+  Index Cond: ((tenant_id = 'demo'::text) AND (expires_at > now()))
+  Filter: ((service = 'checkout'::text) AND (release = 'v1'::text) AND (state = 'active'::text))
+  Index Searches: 1
+Planning Time: 0.325 ms
+Execution Time: 0.051 ms
+-- armed report, 2,000 workers, 40,000 answers
+Nested Loop (actual rows=1.00 loops=1)
+  CTE news
+    ->  Insert on ack (actual rows=1.00 loops=1)
+          Conflict Resolution: UPDATE
+          Conflict Arbiter Indexes: ack_pkey
+          Conflict Filter: (ack.state <> excluded.state)
+          Tuples Inserted: 1
+          Conflicting Tuples: 0
+          InitPlan 1
+            ->  Aggregate (actual rows=1.00 loops=1)
+                  ->  Seq Scan on worker (actual rows=2000.00 loops=1)
+          InitPlan 2
+            ->  Limit (actual rows=1.00 loops=1)
+                  ->  Index Scan using probe_sync on probe (actual rows=1.00 loops=1)
+                        Index Searches: 1
+          ->  Nested Loop (actual rows=1.00 loops=1)
+                ->  Function Scan on n (actual rows=1.00 loops=1)
+                ->  Index Scan using probe_pkey on probe p_1 (actual rows=1.00 loops=1)
+                      Index Cond: ((tenant_id = 'demo'::text) AND (id = n.id))
+                      Filter: (service = 'checkout'::text)
+                      Index Searches: 1
+  InitPlan 4
+    ->  Aggregate (actual rows=1.00 loops=1)
+          ->  Seq Scan on worker worker_1 (actual rows=2000.00 loops=1)
+  ->  Index Only Scan using worker_pkey on worker w (actual rows=1.00 loops=1)
+        Index Cond: ((tenant_id = 'demo'::text) AND (boot_id = (InitPlan 4).col1))
+        Heap Fetches: 0
+        Index Searches: 1
+  ->  Nested Loop (actual rows=1.00 loops=1)
+        ->  CTE Scan on news (actual rows=1.00 loops=1)
+              Filter: (state = 'armed'::text)
+              Storage: Memory  Maximum Storage: 17kB
+        ->  Index Only Scan using probe_pkey on probe p (actual rows=1.00 loops=1)
+              Index Cond: ((tenant_id = 'demo'::text) AND (id = news.probe_id))
+              Heap Fetches: 0
+              Index Searches: 1
+Planning Time: 0.567 ms
+Trigger for constraint ack_tenant_id_probe_id_fkey: calls=1
+Execution Time: 1.233 ms
+-- unanswered, every 5 s per replica
+Aggregate (actual rows=1.00 loops=1)
+  ->  Hash Anti Join (actual rows=0.00 loops=1)
+        Hash Cond: ((p.id = a.probe_id) AND (w.boot_id = a.boot_id))
+        ->  Nested Loop (actual rows=40000.00 loops=1)
+              ->  Seq Scan on worker w (actual rows=2000.00 loops=1)
+                    Filter: ((tenant_id = 'demo'::text) AND (last_seen > (now() - '00:00:30'::interval)))
+              ->  Memoize (actual rows=20.00 loops=2000)
+                    Cache Key: w.first_seen, w.service, w.release
+                    Cache Mode: binary
+                    Hits: 1999  Misses: 1  Evictions: 0  Overflows: 0  Memory Usage: 2kB
+                    ->  Index Scan using probe_sync on probe p (actual rows=20.00 loops=1)
+                          Index Cond: ((tenant_id = 'demo'::text) AND (service = w.service) AND (release = w.release))
+                          Filter: ((w.first_seen <= approved_at) AND (approved_at < (now() - '00:00:10'::interval)))
+                          Index Searches: 1
+        ->  Hash (actual rows=40000.00 loops=1)
+              Buckets: 65536  Batches: 1  Memory Usage: 3208kB
+              ->  Seq Scan on ack a (actual rows=40000.00 loops=1)
+                    Filter: (tenant_id = 'demo'::text)
+Planning Time: 0.508 ms
+Execution Time: 19.026 ms
+-- audit
+10000 entries | whole chain: 0.04 s, 10000 entries, intact True | from 9000: 0.01 s, 1000 entries, intact True
+50000 entries | whole chain: 0.19 s, 50000 entries, intact True | from 49000: 0.01 s, 1000 entries, intact True
+100000 entries | whole chain: 0.40 s, 100000 entries, intact True | from 99000: 0.01 s, 1000 entries, intact True
+200000 entries | whole chain: 0.80 s, 200000 entries, intact True | from 199000: 0.01 s, 1000 entries, intact True
+400000 entries | whole chain: 1.73 s, 400000 entries, intact True | from 399000: 0.01 s, 1000 entries, intact True

@@ -1,0 +1,63 @@
+RuntimeLens v0.2.7, 26 December 2026, Docker under WSL2, PostgreSQL 18.7.
+
+== Every new alert fired once: real control plane, Prometheus 3.17.0 and ops/rules.yml. Seconds since the start
+   25 s  firing  ProbeBreakerTripped  {'severity': 'ticket', 'tenant': 'tc5e967b9'}  value 1e+00
+   25 s  firing  ArmSlow  {'severity': 'ticket'}  value 0e+00
+   25 s  firing  EvidenceSlow  {'severity': 'ticket'}  value 0e+00
+   25 s  firing  ProbeUnguarded  {'severity': 'ticket', 'tenant': 'tc5e967b9'}  value 2e+00
+   65 s  firing  SloGuardBlind  {'severity': 'ticket'}  value 0e+00
+   95 s  firing  ApprovalUnanswered  {'severity': 'ticket', 'tenant': 'tc5e967b9'}  value 2e+00
+  325 s  firing  EvidenceLost  {'severity': 'ticket', 'tenant': 'tc5e967b9'}  value 1e+00
+  325 s  firing  SyncRejected  {'code': '401', 'severity': 'ticket'}  value 4.949152542372881e-01
+not fired: none
+
+== tests/telemetry.sh, and Compose upgraded from v0.2.6 with data in it, commit b608890
+-- upgrade of a lab with data
+v0.2.6 up exit 0
+[]
+v0.2.6 smoke: smoke test passed
+v0.2.7 before the migration: readyz {"detail":"the database has schema version 1, this release needs 2: apply control_plane/migrations"} 503, checkout 200
+migration exit 0
+after it: readyz {"ready":true} 200
+v0.2.7 smoke: smoke test passed
+{
+  "intact": true,
+  "entries": 14,
+  "head": "31603bc3208282d4b0e9c1b117765164ffbcd6510a2891a93081417b1c7725ef",
+  "checkpoint": "14:31603bc3208282d4b0e9c1b117765164ffbcd6510a2891a93081417b1c7725ef"
+}
+{
+  "intact": true,
+  "entries": 0,
+  "head": "31603bc3208282d4b0e9c1b117765164ffbcd6510a2891a93081417b1c7725ef",
+  "checkpoint": "14:31603bc3208282d4b0e9c1b117765164ffbcd6510a2891a93081417b1c7725ef"
+}
+-- observe
+observe up exit 0
+smoke with the SLO guard: smoke test passed
+dashboard check exit 0: telemetry check passed
+telemetry exit 0: ========================= 3 passed in 84.85s (0:01:24) =========================
+
+== kind v0.33.0, one node: rolling upgrade from v0.2.6, commit b608890
+v0.2.6 kind-up exit 0: Next: kubectl --context kind-lens -n runtimelens port-forward svc/control-plane 8080:8080
+1 workers before the upgrade
+-- new release, old schema
+control-plane-7d5dfbc8cf-n554v   runtimelens:sha-3568d721e1eb   true    0
+control-plane-7d5dfbc8cf-w9rnt   runtimelens:sha-3568d721e1eb   true    0
+control-plane-85896c9b76-cbw8b   runtimelens:sha-bef806590aa5   false   0
+      4 not ready: the database has schema version 1, this release needs 2: apply control_plane/migrations
+control-plane-7d5dfbc8cf-w9rnt ready=true
+control-plane-7d5dfbc8cf-n554v ready=true
+control-plane-85896c9b76-cbw8b ready=false
+migration exit 0
+v0.2.7 kind-up exit 0: Next: kubectl --context kind-lens -n runtimelens port-forward svc/control-plane 8080:8080
+The smoke test right after it failed: rl.py propose chose the old release, whose workers were gone. Fixed in 16765f2.
+
+== the same cluster, next rollout, commit 16765f2
+kind-up exit 0
+smoke exit 0: smoke test passed
+check exit 0: cluster check passed: 5 pods scraped, policies enforced, workers known by their pod
+refused by every replica 20 s after the pod was gone (last 401)
+
+== v0.2.6 code and tests on a database with 002_expand.sql
+v0.2.6 on the migrated database: 61 passed, 2 skipped in 120.78s (0:02:00)

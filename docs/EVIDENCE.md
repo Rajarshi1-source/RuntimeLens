@@ -2,9 +2,31 @@
 
 Raw output is in `benchmarks/results/`.
 
+## v0.2.7, 26 December 2026
+
+Same setup, run locally. Both latency targets now have a metric: [FIXES-v0.2.7.md](FIXES-v0.2.7.md). **Measured is not met**: a 30-day target needs 30 days. CI has not run on it yet.
+
+| Check | Result |
+| --- | --- |
+| Full suite, CPython 3.14.11 | 202 passed, 3 skipped, in two parts (`tests-v0.2.7-3.14.11.txt`). The three need real telemetry servers and passed in `tests/telemetry.sh` |
+| Same suite, 3.13.18 and 3.12.16 | 201 passed, 4 skipped: the same three, and attach |
+| Approval to armed, 60 idle workers, 6 approvals | 100% within 5 s, mean 1.94 s (`arm-v0.2.7.json`). With the v0.2.6 worker: 97.5%, mean 2.71 s (`arm-v0.2.6.json`). One run each |
+| New alerts | All six fired once against a real Prometheus, and so did the breaker and lost-evidence alerts (`system-v0.2.7.txt`). The burn-rate alerts fired only in rule tests |
+| Rolling upgrade from v0.2.6, kind and Compose | The new replica stays unready until the migration has run. On kind the old ones kept serving meanwhile |
+| v0.2.6 on the migrated database | 61 passed, 2 skipped |
+| Poll query with 200,000 finished probes | Index scan, 0.05 ms (`plans-v0.2.7.txt`) |
+| Audit check, 400,000 entries | 1.73 s for the whole chain, close to its 2 s limit. 0.01 s from a checkpoint 1,000 entries back |
+| Dashboard and trace | Every panel has data: [dashboard](grafana-observe.png), [trace with the snapshot event](tempo-trace.png) |
+| Can the tests fail? | 29 breaks were planted, and each was caught (`slo-breaks.txt`) |
+| Diagnosis gate | Unchanged: 200 correct including 80 correct abstentions, exposure 7 of 23 |
+
+- In the arm benchmark the workers are threads in one process with a stubbed engine, on the same machine as the server. It shows polling and reporting, not a real network.
+- The first smoke test after the kind upgrade failed. `rl.py propose` chose the old release, whose workers were gone. With the fix it passed right after the next rollout.
+- The telemetry and Compose runs used the code before that last fix, which changes the order of one list.
+
 ## v0.2.6, 26 December 2026
 
-Same setup, run locally. Limits on proposals, and workers that prove who they are: [FIXES-v0.2.6.md](FIXES-v0.2.6.md). CI has not run on it yet.
+Same setup, run locally. Limits on proposals, and workers that prove who they are: [FIXES-v0.2.6.md](FIXES-v0.2.6.md). CI passed on pull request 7, kind included.
 
 | Check | Result |
 | --- | --- |
@@ -80,7 +102,7 @@ Same setup. This release turns the SLO guard on for healthy services and adds th
 | `make telemetry`: Prometheus 3.17.0, Loki 3.7.11, Tempo 3.1.2, Collector 0.167.0 | 3 passed, and a skip would fail the run. The alert rules pass their own tests, including one that must page |
 | Same suite, 3.13.18 and 3.12.16 | 111 passed, 4 skipped: the same three, and attach |
 | SLO guard on a service with no errors | v0.2.2 stored no baseline, so the guard was off (`regressions-on-v0.2.2.txt`). Now revoked after a jump from 0% to 50% |
-| Compose `observe` profile, Grafana 13.4.1 | First run. All nine panels return data, and a trace id from Loki opens in Tempo, both read through Grafana ([screenshot](grafana-observe.png)) |
+| Compose `observe` profile, Grafana 13.4.1 | First run. All nine panels return data, and a trace id from Loki opens in Tempo, both read through Grafana |
 | kind with Prometheus | Smoke test passed, all five pods scraped, SLO guard has a baseline (`system-v0.2.3.txt`) |
 | Network policies in kind | Enforced. The check fails when either the database or the Prometheus policy is removed |
 | `subject_ref` in the checkout log | Equals `rl.py ref` on Compose and kind, now part of the smoke test |
