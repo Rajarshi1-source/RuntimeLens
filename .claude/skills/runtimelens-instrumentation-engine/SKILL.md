@@ -49,7 +49,7 @@ Source of truth: `runtimelens/` in the repository, plan sections 6.2, 6.5, 6.7. 
 
 Reading `order.total` with `getattr` can run a property: a query, a lock, a side effect. So:
 
-- Use `inspect.getattr_static`. Refuse anything whose type defines `__get__` (looked up in the MRO dictionaries: `hasattr` on a type runs its metaclass), except `__slots__` members, which are read through the C descriptor.
+- Use `_lookup`, not `getattr` and not `inspect.getattr_static`: the latter compares and hashes the owner's class, which runs its metaclass. For the same reason compare types with `is`, never with `in` or `==`. Refuse anything whose type defines `__get__` (looked up in the MRO dictionaries: `hasattr` on a type runs its metaclass), except `__slots__` members, which are read through the C descriptor.
 - Use `type(x) is dict`, not `isinstance`. A subclass can override `__getitem__`.
 - Never call `repr`, `str`, `==`, `bool` or a serialiser on an unknown object. Check `type(value)` first.
 - Return only `int`, `float`, `bool`, `str`, `None`, and `Decimal` wrapped as `{"decimal": "500.00"}`. v0.2 returned it as plain text, and the judge then compared amounts alphabetically. If `minimise` has no `"decimal"` wrapper, that bug is still there.

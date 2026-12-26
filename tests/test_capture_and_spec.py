@@ -1,11 +1,16 @@
+import collections
 import dataclasses
 import decimal
+import enum
+import functools
+import inspect
 import time
+import types
 
 import pytest
 
 from diagnosis.planner import judge
-from runtimelens.capture import looks_secret, minimise, snapshot
+from runtimelens.capture import _MISSING, _lookup, looks_secret, minimise, snapshot
 from runtimelens.spec import new_keypair, sign_approval, verify_approval
 
 
@@ -71,6 +76,116 @@ def test_never_runs_a_metaclass():
     assert snap(Order(), path="x.total") == {"withheld": "unsupported_type"}
     assert snap(Order(), path="x.lazy") == snap(Order(), path="x.lazy_child") == {"withheld": "computed_attribute"}
     assert ran == []
+
+
+def trapping(ran):
+    """A metaclass and a base class that note every method of the application that runs."""
+    def note(name, answer):
+        def method(self, *args):
+            ran.append(name)
+            return answer(self, *args)
+        return method
+    names = {"__eq__": lambda a, b: a is b, "__ne__": lambda a, b: a is not b, "__hash__": lambda a: 1, "__bool__": lambda a: True,
+             "__repr__": lambda a: "", "__str__": lambda a: "", "__len__": lambda a: 1, "__iter__": lambda a: iter(()),
+             "__contains__": lambda a, b: True}
+    on_class = {"__instancecheck__": lambda a, b: False, "__subclasscheck__": lambda a, b: False}
+    methods = {n: note("class " + n, f) for n, f in {**names, **on_class}.items()}
+    Meta = type("Meta", (type,), {**methods, "__getattribute__": note("class __getattribute__", type.__getattribute__)})
+    return Meta("Base", (), {**{n: note(n, f) for n, f in names.items()}, "__getattribute__": note("__getattribute__", object.__getattribute__)})
+
+
+def test_reading_runs_nothing_of_a_class_or_its_metaclass():
+    """inspect.getattr_static compares and hashes the class of the owner, which is a call into a metaclass."""
+    ran = []
+    Base = trapping(ran)
+
+    class Order(Base):
+        rate = 7
+        lazy = property(lambda self: ran.append("property"))
+
+        def __init__(self):
+            self.total, self.value, self.kind = 5, Base(), Base
+
+    class Slim(Base):
+        __slots__ = ("total", "empty")
+
+        def __init__(self):
+            self.total = 6
+
+    class Shadow(Base):
+        rate = 8
+        __dict__ = property(lambda self: ran.append("__dict__"))
+    order, slim, shadow = Order(), Slim(), Shadow()
+    ran.clear()
+    seen = {f"{owner}.{name}": snapshot({"x": value}, [f"x.{name}"], {f"x.{name}": {}}, b"k")[f"x.{name}"]
+            for owner, value, names in (("order", order, ("total", "rate", "lazy", "value", "kind", "missing")),
+                                        ("slim", slim, ("total", "empty", "missing")), ("shadow", shadow, ("rate", "missing")),
+                                        ("Order", Order, ("rate", "lazy", "missing"))) for name in names}
+    whole = [snap(order, action) for action in ("raw", "hash", "length")] + [snap(Order)]
+    assert ran == []
+    gap = {reason: {"withheld": reason} for reason in ("not_present", "computed_attribute", "unsupported_type")}
+    assert seen == {"order.total": 5, "order.rate": 7, "order.lazy": gap["computed_attribute"], "order.value": gap["unsupported_type"],
+                    "order.kind": gap["unsupported_type"], "order.missing": gap["not_present"], "slim.total": 6,
+                    "slim.empty": gap["not_present"], "slim.missing": gap["not_present"], "shadow.rate": 8,
+                    "shadow.missing": gap["not_present"], "Order.rate": 7, "Order.lazy": gap["computed_attribute"],
+                    "Order.missing": gap["not_present"]}
+    assert whole == [gap["unsupported_type"]] * 4
+
+
+class Data:
+    """A data descriptor. It wins over the instance's own dictionary, a plain one does not."""
+    def __get__(self, owner, kind=None):
+        return 1
+
+    def __set__(self, owner, value):
+        pass
+
+
+class Plain:
+    __get__ = Data.__get__
+
+
+class OnlyDelete(Plain):
+    def __delete__(self, owner):
+        pass
+
+
+class Parent:
+    data, plain, only_delete, level, shared = Data(), Plain(), OnlyDelete(), "parent", "class"
+
+
+class Child(Parent):
+    level = "child"
+
+    def __init__(self):
+        self.__dict__.update(data="own", plain="own", only_delete="own", shared="own", own=1)
+
+
+class OwnDict(dict):
+    def get(self, *_):
+        raise AssertionError("application code")
+
+
+class Color(enum.Enum):
+    RED = 1
+
+
+def odd_dict():
+    child = Child()
+    child.__dict__ = OwnDict(own=2)
+    return child
+
+
+@pytest.mark.parametrize("owner", [
+    Child(), odd_dict(), Child, Parent, Slotted(5), Slotted, collections.namedtuple("Point", "x y")(1, 2), Color.RED, Color, types, len,
+    test_never_runs_application_code, functools.partial(len, "a"), ValueError("a"), types.SimpleNamespace(own=3), 5, "a", None, type, object,
+    decimal.Decimal(1), OwnDict(own=4)], ids=lambda o: type(o).__name__)
+def test_finds_what_the_standard_library_finds(owner):
+    """Same answers as inspect.getattr_static, for every name either of them could know."""
+    names = {n for kind in (*type(owner).__mro__, *(owner.__mro__ if isinstance(owner, type) else ())) for n in kind.__dict__}
+    names |= {"data", "plain", "only_delete", "level", "shared", "own", "total", "missing", "ModuleType", "x", "name", "args", "RED"}
+    for name in names:
+        assert _lookup(owner, name) is inspect.getattr_static(owner, name, _MISSING), name
 
 
 def test_a_path_through_none_is_a_gap_and_not_a_value():

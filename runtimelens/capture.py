@@ -5,7 +5,6 @@ No eval, no repr(), no str() on unknown objects, no properties, no __getattr__, 
 import decimal
 import hashlib
 import hmac
-import inspect
 import re
 import types
 
@@ -60,20 +59,41 @@ def _encodable(text: str) -> bool:
         return False
 
 
+def _find(kind, name: str):
+    """The first entry for a name in a class and its parents. A class is never compared or hashed: that runs its metaclass."""
+    for base in _mro(kind):
+        if name in _names(base):
+            return _names(base)[name]
+    return _MISSING
+
+
+def _lookup(owner, name: str):
+    """What inspect.getattr_static finds, without the calls into a metaclass that it makes."""
+    kind = type(owner)
+    if any(base is type for base in _mro(kind)):       # the owner is a class itself
+        value = _find(owner, name)
+        return _find(kind, name) if value is _MISSING else value
+    value, holder, own = _find(kind, name), _find(kind, "__dict__"), _MISSING
+    if type(holder) is types.GetSetDescriptorType or type(holder) is types.MemberDescriptorType:      # C-level, not a property
+        own = dict.get(holder.__get__(owner), name, _MISSING)
+    if own is _MISSING:
+        return value
+    data = _find(type(value), "__get__") is not _MISSING and any(
+        _find(type(value), n) is not _MISSING for n in ("__set__", "__delete__"))
+    return value if data else own                      # as Python does: only a data descriptor wins over the instance
+
+
 def _step(owner, name: str):
     """One hop of a dotted path. Data only: a property or method is refused, never invoked."""
     if type(owner) is dict:
         return dict.get(owner, name, _MISSING)
-    try:
-        value = inspect.getattr_static(owner, name)
-    except AttributeError:
-        return _MISSING
+    value = _lookup(owner, name)
     if type(value) is types.MemberDescriptorType:      # __slots__: a C-level read
         try:
             return value.__get__(owner)
         except AttributeError:
             return _MISSING
-    if any("__get__" in _names(base) for base in _mro(type(value))):       # hasattr would ask the metaclass
+    if _find(type(value), "__get__") is not _MISSING:  # hasattr would ask the metaclass
         raise PermissionError("computed attribute")
     return value
 
@@ -103,7 +123,7 @@ def minimise(value, action: str, key: bytes):
             return {"withheld": "secret_pattern"} if _looks_like_card(text) else {"decimal": text}
         if action == "length":
             return {"length": len(text)}
-    if value is not None and kind not in (int, float, bool, str, decimal.Decimal):
+    if value is not None and not any(kind is known for known in (int, float, bool, str, decimal.Decimal)):      # "in" compares
         return {"withheld": "unsupported_type"}
     if kind is int and value.bit_length() > 63:
         return {"withheld": "too_large"}
