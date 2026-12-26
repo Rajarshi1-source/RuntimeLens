@@ -2,6 +2,8 @@
 # Create the lab cluster and deploy. Needs docker, kind and kubectl. Run after `python rl.py init`.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+grep -q "system:serviceaccount:runtimelens:checkout" .rl/principals.json \
+  || { echo "This .rl/ is from before v0.2.6 and does not name the checkout service account. Move it away and run 'python rl.py init' again" >&2; exit 1; }
 kind get clusters | grep -qx lens || kind create cluster --name lens
 docker build -t runtimelens:lab .
 # The image's own id is both its tag and the release, so changed code always rolls the pods and an
@@ -14,7 +16,7 @@ $k apply -f deploy/k8s/namespace.yaml
 val() { sed -n "s/^$1=//p" .rl/lab.env; }
 secret() { $k -n runtimelens create secret generic "$@" --dry-run=client -o yaml | $k apply -f -; }
 secret rl-db --from-literal=password="$(val RL_DB_PASSWORD)"
-secret rl-workload --from-literal=token="$(val RL_WORKLOAD_TOKEN)" --from-literal=salt="$(val RL_SUBJECT_SALT)"
+secret rl-workload --from-literal=salt="$(val RL_SUBJECT_SALT)"
 secret rl-principals --from-file=principals.json=.rl/principals.json
 secret rl-policy --from-file=policy.json=.rl/policy.json
 cp control_plane/schema.sql deploy/init-db.sh deploy/k8s/ && cp ops/rules.yml deploy/k8s-observe/
