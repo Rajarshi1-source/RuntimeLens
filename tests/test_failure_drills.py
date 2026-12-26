@@ -93,7 +93,7 @@ def test_prometheus_down_leaves_the_probe_to_its_expiry(lab, spawn):
     world = World(lab, spawn, RL_PROMETHEUS_URL=f"http://127.0.0.1:{port}")
     worker = world.worker()
     with server(prometheus, port):
-        probe_id = world.arm(ttl_s=5)
+        probe_id = world.arm(ttl_s=8)                  # an idle worker needs up to 5 s to pick it up
         assert world.probe(probe_id)["baseline_error_ratio"] == 0.1
     states = []                                        # Prometheus is gone from here on
 
@@ -102,7 +102,7 @@ def test_prometheus_down_leaves_the_probe_to_its_expiry(lab, spawn):
         states.append(world.probe(probe_id)["state"])
         return states[-1] != "active"
     started = time.monotonic()
-    wait_for(finished)
+    wait_for(finished, 12)
     assert set(states) == {"active", "expired"}        # never revoked
     assert time.monotonic() - started > 2              # several housekeeping passes at 0.5 s
     with server(prometheus, port):                     # the same guard does act when it can read
@@ -144,6 +144,9 @@ def test_a_fleet_returns_spread_out_and_inside_its_lease(lab, outage):
     agents = [Agent(lab.policy, "http://unused", "x") for _ in range(fleet)]
     assert lab.policy.lease_s == 15 and agents[0].interval_s == 1
     accepted, refused, begin = {a.boot_id: [] for a in agents}, Counter(), time.monotonic() + 0.5
+    lab.policy.targets["not_loaded:function"] = {"fields": {"x": {}}}
+    spec = lab.spec(target="not_loaded:function", fields=["x"])    # waits for ever, so every worker has a lease to lose
+    offers = {"probes": [{"spec": spec, "approval": lab.sign(spec)}]}
 
     def call(_path, body):
         now = time.monotonic() - begin
@@ -151,7 +154,7 @@ def test_a_fleet_returns_spread_out_and_inside_its_lease(lab, outage):
             refused[body["boot_id"]] += 1
             raise ConnectionRefusedError
         accepted[body["boot_id"]].append(now)
-        return 200, {"probes": []}
+        return 200, offers
     for agent in agents:
         agent._call = call
     gate = threading.Barrier(fleet)

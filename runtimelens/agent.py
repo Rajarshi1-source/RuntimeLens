@@ -5,6 +5,7 @@ not missed while asking for permission. It leaves the process only after the con
 one of the probe's fleet-wide disclosure slots. No slot means the copy is destroyed.
 """
 import json
+import math
 import os
 import queue
 import random
@@ -21,18 +22,22 @@ from .spec import verify_approval
 
 MAX_STATES = 200                                       # per sync; the rest follow on the next one
 TIMEOUT_S = 2
+CLOCK_JUMP_S = 300                                     # how far a host clock may step back and still be safe
 
 
 class Agent(threading.Thread):
-    def __init__(self, policy: Policy, url: str, token: str, interval_s=1.0, gate=True):
+    def __init__(self, policy: Policy, url: str, token: str, interval_s=1.0, idle_interval_s=4.0,
+                 gate=True):
         super().__init__(name="runtimelens-agent", daemon=True)
         self.policy, self.url, self.token, self.interval_s = policy, url.rstrip("/"), token, interval_s
+        self.idle_interval_s = idle_interval_s
         self.boot_id = str(uuid.uuid4())
         self.escrow: queue.Queue = queue.Queue(maxsize=32)
         self.engine = Engine(policy, on_capture=self._offer, gate=gate)
         self.refused: dict[str, str] = {}
         self.waiting: dict[str, str] = {}              # verified, but cannot be armed yet
         self.reported: dict[str, str] = {}             # states the control plane has already stored
+        self.expires: dict[str, float] = {}            # signed expiry of every probe armed here
         self.stopping = threading.Event()
         self.armed = threading.Event()
         self.last_ok = time.monotonic()
@@ -83,7 +88,8 @@ class Agent(threading.Thread):
                 event = self.escrow.get(timeout=max(0.02, self.next_sync - time.monotonic()))
             except queue.Empty:
                 continue
-            self._commit(event)
+            if event is not None:                      # None only wakes this thread, see stop()
+                self._commit(event)
 
     def _sync_if_due(self):
         if time.monotonic() < self.next_sync:
@@ -94,13 +100,24 @@ class Agent(threading.Thread):
             self.last_ok, self.failures = time.monotonic(), 0
         except Exception:
             self.failures += 1
-        delay = min(self.interval_s * 2 ** min(self.failures, 4), self.policy.lease_s / 2)
+        pace = self._pace()                            # after the sync, so arming speeds up the very next one
+        delay = min(pace * 2 ** min(self.failures, 4), self.policy.lease_s / 2)
         # Half the lease, plus jitter, can overshoot what is left of it. So try again before it ends, and
         # then at the normal pace until it has ended. Only after that is there nothing left to save.
         gone = time.monotonic() - self.last_ok
         if gone < self.policy.lease_s:
-            delay = min(delay, max((self.policy.lease_s - TIMEOUT_S - gone) / 1.2, self.interval_s))
+            delay = min(delay, max((self.policy.lease_s - TIMEOUT_S - gone) / 1.2, pace))
         self.next_sync = time.monotonic() + delay * random.uniform(0.8, 1.2)
+
+    def _news(self) -> dict[str, str]:
+        """States the control plane does not know yet."""
+        states = {p: "armed" for p in self.engine.probes} | self.engine.closed | self.refused | self.waiting
+        return {p: s for p, s in states.items() if self.reported.get(p) != s}
+
+    def _pace(self) -> float:
+        """ADR-001: poll slowly while there is nothing to do. A waiting probe and an unreported state are work too."""
+        busy = self.engine.probes or self.waiting or self._news()
+        return self.interval_s if busy else self.idle_interval_s
 
     def _disarm_all(self, why):
         for probe_id in list(self.engine.probes):
@@ -108,10 +125,7 @@ class Agent(threading.Thread):
 
     def _sync(self):
         engine = self.engine
-        states = {p: "armed" for p in engine.probes} | engine.closed | self.refused | self.waiting
-        # Send changes only. closed and refused grow for the life of the process, and the API caps a
-        # sync at 500 states, so resending them all would eventually fail every poll.
-        news = dict([(p, s) for p, s in states.items() if self.reported.get(p) != s][:MAX_STATES])
+        news = dict(list(self._news().items())[:MAX_STATES])       # the API caps a sync at 500 states
         status, body = self._call("/v1/agent/sync", {
             "boot_id": self.boot_id, "service": self.policy.service, "release": self.policy.release,
             "python": sys.version.split()[0], "targets": engine.describe_targets(),
@@ -129,12 +143,31 @@ class Agent(threading.Thread):
                 continue
             why = self._refusal(item["spec"], item["approval"])
             if why is None:
+                self.expires[probe_id] = item["approval"]["expires_at"]
                 why = engine.arm(item["spec"], item["approval"]["expires_at"] - time.time())
                 self.armed.set()
             if why in ("target_busy", "target_not_loaded", "monitoring_unavailable"):
                 self.waiting[probe_id] = "waiting:" + why      # retried on every sync
             elif why:
                 self.refused[probe_id] = "refused:" + why
+        self._forget(wanted)
+
+    def _forget(self, wanted):
+        """Drop what has been reported and is no longer offered, or a worker would remember every probe for life.
+
+        A finished probe must never be armed again. Its entry is what prevents that, until the signature is
+        too old for _refusal to accept.
+        """
+        for probe_id, state in list(self.refused.items()):
+            if probe_id not in wanted and self.reported.get(probe_id) == state:
+                del self.refused[probe_id]             # offered again, it is checked again
+        for probe_id, state in list(self.engine.closed.items()):
+            useless = self.expires.get(probe_id, math.inf) + CLOCK_JUMP_S < time.time()
+            if useless and probe_id not in wanted and self.reported.get(probe_id) == state:
+                del self.engine.closed[probe_id]
+        known = wanted.keys() | self.engine.probes.keys() | self.engine.closed.keys() | self.refused.keys()
+        self.reported = {p: s for p, s in self.reported.items() if p in known}
+        self.expires = {p: t for p, t in self.expires.items() if p in known}
 
     def _refusal(self, spec, approval) -> str | None:
         """Local verification. The control plane is treated as an untrusted courier."""
@@ -173,6 +206,7 @@ class Agent(threading.Thread):
     def stop(self):
         self.stopping.set()
         self.armed.set()
+        self._offer(None)                              # it may be asleep until the next poll
         self.join(timeout=5)
         self.engine.stop()
 

@@ -145,12 +145,16 @@ class Store:
     # -- agents ----------------------------------------------------------------------------------
     def sync(self, tenant, body) -> list[dict]:
         with self.tx(tenant) as conn:
+            # A heartbeat every 15 s is enough for a fleet view that calls a worker live for 30 s. The check is
+            # inside the INSERT because ON CONFLICT ... DO UPDATE ... WHERE writes a row lock even when it says no.
             conn.execute(
                 """INSERT INTO worker (tenant_id,boot_id,service,release,python,targets,counters)
-                   VALUES (%s,%s,%s,%s,%s,%s,%s) ON CONFLICT (tenant_id,boot_id) DO UPDATE
+                   SELECT %(t)s,%(boot_id)s,%(service)s,%(release)s,%(python)s,%(targets)s,%(counters)s
+                   WHERE NOT EXISTS (SELECT FROM worker WHERE tenant_id=%(t)s AND boot_id=%(boot_id)s
+                     AND last_seen>now()-interval '15 seconds' AND counters=%(counters)s AND targets=%(targets)s)
+                   ON CONFLICT (tenant_id,boot_id) DO UPDATE
                    SET counters=excluded.counters, targets=excluded.targets, last_seen=now()""",
-                (tenant, body["boot_id"], body["service"], body["release"], body["python"],
-                 Jsonb(body["targets"]), Jsonb(body["counters"])))
+                {**body, "t": tenant, "targets": Jsonb(body["targets"]), "counters": Jsonb(body["counters"])})
             if body["states"]:
                 conn.cursor().executemany(
                     """INSERT INTO ack (tenant_id,probe_id,boot_id,state)
