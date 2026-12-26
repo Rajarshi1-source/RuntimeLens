@@ -2,6 +2,25 @@
 
 Raw output is in `benchmarks/results/`.
 
+## v0.2.9, 26 December 2026
+
+Same setup, run locally. Eight weaknesses in the core fixed: [FIXES-v0.2.9.md](FIXES-v0.2.9.md). CI has not run on it yet.
+
+| Check | Result |
+| --- | --- |
+| Full suite, CPython 3.14.11 | 312 passed, 3 skipped, in six parts (`tests-v0.2.9-3.14.11.txt`). The three need real telemetry servers and were not run for this version |
+| Same suite, 3.13.18 and 3.12.16 | 311 passed, 4 skipped: the same three, and attach |
+| Can the tests fail? | 19 breaks were planted, at least one per weakness, and each was caught (`core-breaks.txt`) |
+| 100 workers for 3 slots | The real `grant_slot` passed 10 of 10 runs. Four broken ones failed 40 of 40, two of them with the new lock still in place |
+| Migration `003_grant_slot.sql` | From version 1 and from version 2, run twice, the result equals a new database |
+| v0.2.8 on the migrated database | 36 passed, 3 skipped (control plane, quota and end-to-end tests) |
+| Rebuild workbench, step 3.5 | Blanks the new function, refuses the original, passes a changed version, and fails it without the lock |
+| Diagnosis gate | Unchanged: 200 correct including 80 correct abstentions, exposure 7 of 23 |
+
+- Compose, kind and the benchmarks were not run for this version. The overhead numbers further down are from older code.
+- The first version of the test for weakness 8 passed on the unfixed code, because it needed luck. It now holds the first transaction open until eight others wait for it.
+- Found on the way and **not fixed**: the standard library's `getattr_static` can also run a metaclass, see the end of the fixes file.
+
 ## v0.2.8, 26 December 2026
 
 Same setup, run locally. Tools to choose a model: [FIXES-v0.2.8.md](FIXES-v0.2.8.md). **No live model was called and no held-out incident exists, so there is no result for any model.** CI has not run on it yet.
@@ -17,7 +36,7 @@ Same setup, run locally. Tools to choose a model: [FIXES-v0.2.8.md](FIXES-v0.2.8
 | Diagnosis gate | Unchanged: 200 correct including 80 correct abstentions, exposure 7 of 23 |
 
 - The first run against a real socket found that the adapter could never talk to a model without a key. All tests with stand-ins inside Python had passed.
-- Eight weaknesses in capture, engine and `grant_slot` were reported and reproduced on v0.2.7. They are **not fixed** in v0.2.8. The list is in the [detailed plan](../RuntimeLens_Detailed_Implementation_Plan.md#phase-8-model-evaluation).
+- Eight weaknesses in capture, engine and `grant_slot` were reported and reproduced on v0.2.7. They are **not fixed** in v0.2.8, but in v0.2.9. The list is in the [detailed plan](../RuntimeLens_Detailed_Implementation_Plan.md#phase-8-model-evaluation).
 
 ## v0.2.7, 26 December 2026
 

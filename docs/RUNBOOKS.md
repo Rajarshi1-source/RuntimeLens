@@ -61,7 +61,7 @@ The worker refused to send that one value. The rest of the snapshot is good.
 
 | Reason | Meaning | Next step |
 | --- | --- | --- |
-| `not_present` | The path does not exist at that moment | Check the name against the deployed source |
+| `not_present` | The path does not exist at that moment, or something on the way to it is `None` | Check the name against the deployed source, or capture the object before it |
 | `computed_attribute` | It is a property, and reading it would run code | Allow the stored attribute behind it |
 | `secret_pattern` | It looks like a token, key, email or card number | Use the `hash` action, or drop the field |
 | `too_long`, `too_large` | Over the size limit | Use `length` |
@@ -87,7 +87,7 @@ The log says `housekeeping failed: tenant=<id> <error>` every few seconds. That 
 The log line starts with `unhandled`, then the error type and stack. The message is left out on purpose, because a database error can quote captured values. A 422 with `value cannot be stored` is not an outage: the worker sent something PostgreSQL rejects.
 
 ## Not ready: the database has an older schema
-`/readyz` answers 503 and names the version. The rollout stops there and the old replicas keep serving. Run the missing file from `control_plane/migrations` as the owner. `LockNotAvailable` means a long transaction holds `worker`: nothing was changed, so run it again. Until then the new replica also logs `housekeeping failed: ... UndefinedColumn`. That is harmless, the old replicas do that work.
+`/readyz` answers 503 and names the version. The rollout stops there and the old replicas keep serving. Run the missing files from `control_plane/migrations` as the owner, in the order of their numbers. `LockNotAvailable` means a long transaction holds `worker`: nothing was changed, so run it again. Until then the new replica also logs `housekeeping failed: ... UndefinedColumn`. That is harmless, the old replicas do that work.
 
 ## Check the audit chain
 `python rl.py audit` reads the whole chain and prints a `checkpoint`. Keep it **outside** the database. Next time start there: `python rl.py audit --from <seq>:<hash>`. An `audit_anchor` log line holds the same two values.
